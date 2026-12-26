@@ -1,5 +1,5 @@
 [project]
-name = "call-auto-visuals"
+name = "call-sidekick"
 version = "0.2.1"
 requires-python = ">=3.12,<3.13"
 dependencies = [

@@ -64,8 +64,9 @@ AGENTS = {
     "claude-haiku": ("Claude Code (Haiku, 빠르고 아낌)", find_claude, "haiku"),
     "claude-sonnet": ("Claude Code (Sonnet, 더 똑똑함)", find_claude, "sonnet"),
     "codex": ("코덱스", find_codex, None),
-    "antigravity": ("안티그래비티", find_agy, None),
+    "antigravity": ("안티그래비티 (Helium, 빠르고 아낌)", find_agy, "gemini-helium-low"),
 }
+AGY_MAX_TURNS = 16
 LOGIN = {"claude": ("auth", "login"), "codex": ("login",), "antigravity": ("login",)}
 
 
@@ -121,10 +122,14 @@ class AgentBrain:
         self.label, find, self.model = AGENTS[name]
         self.family = name.split("-")[0]
         self.exe = find()
-        self.home = HOME / ".talk-visuals" / "agent"  # 빈 폴더. 에이전트가 사용자 파일을 볼 일이 없게 한다
+        self.home = HOME / ".call-sidekick" / "agent"  # 빈 폴더. 에이전트가 사용자 파일을 볼 일이 없게 한다
         self.saver = Saver(enough=90, wait=12, least=25, gap=6, skip=True)
         self.usage = {"calls": 0, "input": 0, "cached": 0, "output": 0}
         self.spare = None  # 미리 띄워 둔 Claude Code. 켜지는 시간을 기다리지 않게 한다
+        self._agy_proc = None
+        self._agy_system = None
+        self._agy_turns = 0
+        self._agy_prev_usage = (0, 0, 0)
 
     async def start(self, log_path=None):
         if not self.exe:
@@ -154,14 +159,54 @@ class AgentBrain:
             "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
         )
 
+    async def _spawn_agy_stream(self):
+        args = ["--sandbox", "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json"]
+        if self.model:
+            args = ["--model", self.model, *args]
+        return await self._spawn(*args, stdin=True)
+
+    async def _reset_agy(self):
+        proc, self._agy_proc = self._agy_proc, None
+        self._agy_system = None
+        self._agy_turns = 0
+        self._agy_prev_usage = (0, 0, 0)
+        if proc is not None:
+            if proc.stdin and not proc.stdin.is_closing():
+                proc.stdin.close()
+            if proc.returncode is None:
+                proc.kill()
+                await proc.wait()
+
+    async def prewarm(self, system):
+        if self.family == "antigravity":
+            if self._agy_proc is None or self._agy_proc.returncode is not None:
+                self._agy_proc = await self._spawn_agy_stream()
+                self._agy_system = None
+                self._agy_turns = 0
+                self._agy_prev_usage = (0, 0, 0)
+            return
+        if self.family != "claude":
+            return
+        if self.spare and self.spare[0] == system and self.spare[1].returncode is None:
+            return
+        if self.spare and self.spare[1].returncode is None:
+            self.spare[1].kill()
+            await self.spare[1].wait()
+        self.spare = (system, await self._spawn_claude(system))
+
     async def _claude(self, system, question):
-        ready, self.spare = self.spare if system is PROMPT else None, None if system is PROMPT else self.spare
-        if ready is None or ready.returncode is not None:
+        spare_sys, spare_proc = self.spare if self.spare else (None, None)
+        if spare_sys == system and spare_proc is not None and spare_proc.returncode is None:
+            ready, self.spare = spare_proc, None
+        else:
             ready = await self._spawn_claude(system)
         message = {"type": "user", "message": {"role": "user", "content": question}}
         out, err = await self._finish(ready, json.dumps(message, ensure_ascii=False) + "\n")
-        if system is PROMPT:
-            self.spare = await self._spawn_claude(PROMPT)  # 지시문은 늘 같으므로 다음 것을 미리 띄운다
+        if system != BOARD_PROMPT:
+            if self.spare and self.spare[1].returncode is None:
+                self.spare[1].kill()
+                await self.spare[1].wait()
+            self.spare = (system, await self._spawn_claude(system))  # 지시문은 늘 같으므로 다음 것을 미리 띄운다
         last = next((e for e in reversed(self._events(out)) if e.get("type") == "result"), None)
         if not last or last.get("is_error"):
             raise AgentError(explain_failure(self.family, str((last or {}).get("result") or err or out[-300:])))
@@ -188,20 +233,85 @@ class AgentBrain:
         return said[-1]
 
     async def _antigravity(self, system, question):
-        process = await self._spawn(
-            "-p", f"{system}\n\n{question}", "--effort", "low", "--sandbox", "--mode", "plan",
-            "--disable-slash-commands", "--output-format", "json", stdin=False,
-        )
-        out, err = await self._finish(process, None)
+        if system == BOARD_PROMPT:
+            args = ["-p", f"{system}\n\n{question}", "--sandbox", "--disable-slash-commands", "--output-format", "json"]
+            if self.model:
+                args = ["--model", self.model, *args]
+            process = await self._spawn(*args, stdin=False)
+            out, err = await self._finish(process, None)
+            try:
+                answer = json.loads(out[out.index('{"conversation_id"'):] if '{"conversation_id"' in out else out)
+            except ValueError:
+                raise AgentError(explain_failure(self.family, err or out))
+            if answer.get("error") or answer.get("status") != "SUCCESS":
+                raise AgentError(explain_failure(self.family, str(answer.get("error") or answer.get("status"))))
+            u = answer.get("usage", {})
+            cached = u.get("cache_read_tokens") or 0
+            self._count((u.get("input_tokens") or 0) + cached, cached, (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0))
+            return answer.get("response") or ""
+
+        if (
+            self._agy_proc is None
+            or self._agy_proc.returncode is not None
+            or (self._agy_system is not None and self._agy_system != system)
+            or self._agy_turns >= AGY_MAX_TURNS
+        ):
+            await self._reset_agy()
+            self._agy_proc = await self._spawn_agy_stream()
+
+        content = question if self._agy_system == system else f"{system}\n\n{question}"
+        msg = json.dumps({"event": "user", "message": {"content": content}}, ensure_ascii=False) + "\n"
         try:
-            answer = json.loads(out[out.index('{"conversation_id"'):] if '{"conversation_id"' in out else out)
-        except ValueError:
-            raise AgentError(explain_failure(self.family, err or out))
-        if answer.get("error") or answer.get("status") == "ERROR":
-            raise AgentError(explain_failure(self.family, str(answer.get("error"))))
+            self._agy_proc.stdin.write(msg.encode("utf-8"))
+            await self._agy_proc.stdin.drain()
+        except (BrokenPipeError, ConnectionResetError, OSError) as e:
+            await self._reset_agy()
+            raise AgentError(explain_failure(self.family, repr(e)))
+
+        async def _read_turn():
+            while True:
+                raw = await self._agy_proc.stdout.readline()
+                if not raw:
+                    return None
+                line = raw.decode("utf-8", "replace").strip()
+                if not line:
+                    continue
+                try:
+                    ev = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(ev, dict) and ev.get("event") == "result":
+                    return ev.get("result") or {}
+
+        try:
+            answer = await asyncio.wait_for(_read_turn(), TIMEOUT)
+        except asyncio.TimeoutError:
+            await self._reset_agy()
+            raise AgentError("AI의 답이 너무 늦어 이번 판단은 건너뜁니다.")
+        if answer is None:
+            err = ""
+            if self._agy_proc and self._agy_proc.stderr:
+                try:
+                    err = (await asyncio.wait_for(self._agy_proc.stderr.read(), 1.0)).decode("utf-8", "replace")
+                except Exception:
+                    pass
+            await self._reset_agy()
+            raise AgentError(explain_failure(self.family, err or "응답 스트림이 예기치 않게 닫혔습니다."))
+        if answer.get("error") or answer.get("status") != "SUCCESS":
+            await self._reset_agy()
+            raise AgentError(explain_failure(self.family, str(answer.get("error") or answer.get("status"))))
         u = answer.get("usage", {})
-        cached = u.get("cache_read_tokens") or 0
-        self._count(u.get("input_tokens") or 0, cached, (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0))
+        cur_in = u.get("input_tokens") or 0
+        cur_cached = u.get("cache_read_tokens") or 0
+        cur_out = (u.get("output_tokens") or 0) + (u.get("thinking_tokens") or 0)
+        pin, pcached, pout = self._agy_prev_usage
+        self._agy_prev_usage = (cur_in, cur_cached, cur_out)
+        d_in = max(0, cur_in - pin)
+        d_cached = max(0, cur_cached - pcached)
+        d_out = max(0, cur_out - pout)
+        self._count(d_in + d_cached, d_cached, d_out)
+        self._agy_system = system
+        self._agy_turns += 1
         return answer.get("response") or ""
 
     async def _finish(self, process, text):
@@ -244,6 +354,9 @@ class AgentBrain:
         return {"summary": str(answer.get("summary") or "")[:180], "items": []}
 
     async def close(self):
-        if self.spare and self.spare.returncode is None:
-            self.spare.kill()
-            await self.spare.wait()
+        await self._reset_agy()
+        spare, self.spare = self.spare, None
+        proc = spare[1] if isinstance(spare, tuple) else spare
+        if proc and proc.returncode is None:
+            proc.kill()
+            await proc.wait()

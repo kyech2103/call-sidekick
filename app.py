@@ -1,4 +1,4 @@
-"""통화 자료화면: 통화 내용을 듣고 지금 주제의 이미지와 영상을 브라우저 창에 띄운다.
+"""통화 사이드킥(자료화면 모드): 통화 내용을 듣고 지금 주제의 이미지와 영상을 브라우저 창에 띄운다.
 
 소리(audio) → 글자(stt) → 주제 판단(brain) → 자료 검색(media) → 화면(web/index.html)
 """
@@ -28,7 +28,7 @@ from media import Media
 from stt import Transcriber
 
 ROOT = Path(__file__).parent
-DATA = Path.home() / ".talk-visuals"  # 짧은 경로여야 한다. 윈도우 260자 제한에 걸리면 DLL이 안 열린다
+DATA = Path.home() / ".call-sidekick"  # 짧은 경로여야 한다. 윈도우 260자 제한에 걸리면 DLL이 안 열린다
 SETTINGS = DATA / "settings.json"
 PORT = 8790
 
@@ -40,8 +40,8 @@ def locate(variable, *places):
     return str(next((p for p in places if Path(p).exists()), places[0]))
 
 
-SERVER_EXE = locate("TALK_VISUALS_LLAMA", DATA / "llama.cpp" / "llama-server.exe", r"C:\llm\llama.cpp\llama-server.exe")
-MODEL = locate("TALK_VISUALS_MODEL", DATA / "gemma-4-12b-it-Q4_K_M.gguf", r"C:\models\gemma-4-12b-it-GGUF\gemma-4-12b-it-Q4_K_M.gguf")
+SERVER_EXE = locate("CALL_SIDEKICK_LLAMA", DATA / "llama.cpp" / "llama-server.exe", r"C:\llm\llama.cpp\llama-server.exe")
+MODEL = locate("CALL_SIDEKICK_MODEL", DATA / "gemma-4-12b-it-Q4_K_M.gguf", r"C:\models\gemma-4-12b-it-GGUF\gemma-4-12b-it-Q4_K_M.gguf")
 BROWSERS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -619,7 +619,7 @@ async def main(args):
         tasks = await app.start(listen=not args.no_audio)
         if not args.no_window:
             open_window()
-        print(f"준비 끝. 통화 프로그램에서 '통화 자료화면' 창을 공유하세요. (주소: http://127.0.0.1:{PORT})", flush=True)
+        print(f"준비 끝. 통화 프로그램에서 '통화 사이드킥' 창을 공유하세요. (주소: http://127.0.0.1:{PORT})", flush=True)
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in done:
             task.result()
@@ -636,7 +636,7 @@ if __name__ == "__main__":
     parser.add_argument("--no-window", action="store_true")
     parser.add_argument("--no-audio", action="store_true")
     if os.name == "nt":  # start.bat에는 한글을 넣지 않으므로 창 제목은 여기서 단다
-        ctypes.windll.kernel32.SetConsoleTitleW("실행 창 - 닫으면 통화 자료화면이 종료됩니다")
+        ctypes.windll.kernel32.SetConsoleTitleW("실행 창 - 닫으면 통화 사이드킥이 종료됩니다")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
     for noisy in ("httpx", "httpx2", "faster_whisper", "primp", "ddgs"):
         logging.getLogger(noisy).setLevel(logging.ERROR)

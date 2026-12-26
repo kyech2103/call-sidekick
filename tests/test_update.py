@@ -4,7 +4,7 @@ from pathlib import Path
 from aiohttp import web
 import update
 
-assert f'name = "call-auto-visuals"\nversion = "{update.VERSION}"' in Path("uv.lock").read_text("utf-8")  # 버전을 올리고 uv lock을 빼먹지 않았는지
+assert f'name = "call-sidekick"\nversion = "{update.VERSION}"' in Path("uv.lock").read_text("utf-8")  # 버전을 올리고 uv lock을 빼먹지 않았는지
 assert update.number("v0.10.0") > update.number("0.9.9")
 
 async def ask(status, body):

@@ -7,7 +7,7 @@ from pathlib import Path
 
 import aiohttp
 
-MY_WORDS = Path.home() / ".talk-visuals" / "words.txt"  # 쓰는 사람이 설정 창에서 적는 말
+MY_WORDS = Path.home() / ".call-sidekick" / "words.txt"  # 쓰는 사람이 설정 창에서 적는 말
 WORDS = [Path(__file__).with_name("words.txt"), MY_WORDS]
 
 SYSTEM = """너는 친구들의 음성 통화를 듣고, 그 얘기를 모르는 사람도 따라오도록 화면에 띄울 자료를 고르는 도우미다.

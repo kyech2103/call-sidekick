@@ -1,10 +1,12 @@
-# 통화 자료화면
+# 통화 사이드킥
 
 > 디스코드(Discord), 줌, 구글 미트, 팀즈처럼 PC에서 하는 통화에 쓰는 개인 제작 프로그램입니다. 이 회사들과 관계없는 **비공식** 프로그램입니다.
 
-PC에서 하는 음성 통화를 듣고, 지금 얘기하는 **중심 주제**의 사진, 영상, 설명을 창에 자동으로 띄웁니다. 그 창을 화면 공유하면 주제를 모르는 사람도 대화를 따라올 수 있습니다.
+PC에서 하는 음성 통화를 **두 가지 모드**로 돕습니다.
+1. **기본 앱 (`start.bat`)**: 지금 얘기하는 **중심 주제**의 사진·영상·설명을 창에 자동으로 띄워 화면 공유로 같이 봅니다.
+2. **실시간 음성 총무 스킬 (`install-skill.bat` → `skills/call-sidekick/`)**: Antigravity·Claude Code·Codex 안에서 켜면, 나+상대 전원의 대화를 계속 들으면서 **웹 조사·비교·계산·`ego-browser` 브라우저 조작·브리핑 보드 갱신**을 병렬로 대신 수행합니다.
 
-받아쓰기는 항상 내 PC에서 합니다. 주제 판단은 **로컬 AI**(무료)나, 이미 쓰고 있는 **Claude Code · 코덱스 · 안티그래비티** 중에서 고릅니다. API 키는 필요 없습니다.
+받아쓰기는 항상 내 PC에서 합니다. 주제 판단은 **로컬 AI**(무료)나, 이미 쓰고 있는 **안티그래비티 · Claude Code · 코덱스** 중에서 고릅니다. API 키는 필요 없습니다.
 
 ```mermaid
 flowchart TD
@@ -15,7 +17,7 @@ flowchart TD
     D --> R["AI 에이전트<br/>Claude Code · 코덱스 · 안티그래비티"]
     L --> E["사진 · 영상 · 글 검색"]
     R --> E
-    E --> G["통화 자료화면 창"]
+    E --> G["통화 사이드킥 창"]
     G --> H["통화 프로그램에서 화면 공유"]
 ```
 
@@ -94,29 +96,31 @@ flowchart TD
 필요한 것: 64비트 윈도우 10/11, 크롬 또는 엣지, [uv](https://docs.astral.sh/uv/getting-started/installation/)
 
 ```powershell
-git clone https://github.com/kyech2103/call-auto-visuals.git
+git clone https://github.com/kyech2103/call-sidekick.git
 ```
 
 ZIP으로 받아도 돌아가지만, `git clone`으로 받아야 새 버전을 버튼으로 받을 수 있습니다.
 
-- **AI 에이전트를 쓸 사람**: 이걸로 끝입니다. `start.bat`을 켜고 설정에서 AI를 고르세요.
-- **로컬 AI를 쓸 사람**: `install-local-ai.bat`을 한 번 실행한 뒤 `start.bat`을 켜세요. 약 10GB를 받고, 중간에 끊기면 다시 실행하면 됩니다.
+- **AI 에이전트를 쓸 사람 (기본 자료화면)**: `start.bat`을 켜고 설정에서 AI를 고르세요.
+- **실시간 음성 총무 스킬을 쓸 사람**: `install-skill.bat`을 한 번 실행하세요. 가상환경·`repo.txt`·Antigravity(및 Claude Code/Codex) 스킬 폴더 연결이 자동으로 끝납니다. *(실사이트 클릭·로그인 대행까지 쓰려면 선택적으로 `ego-browser`를 설치하세요.)*
+- **로컬 AI를 쓸 사람 (VRAM 12GB+)**: `install-local-ai.bat`을 한 번 실행한 뒤 `start.bat` (또는 총무 스킬)을 켜세요. 약 10GB를 받고, 중간에 끊기면 다시 실행하면 됩니다.
 
 ### 받는 모델
 
 | 하는 일 | 모델 | 크기 | 받는 법 | 라이선스 |
 |---|---|---|---|---|
-| 말을 글자로 | [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) ([Q8_0 파일](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)) | 2.4GB | 처음 켤 때 자동 | Apache 2.0 |
+| 말을 글자로 (GPU) | [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) ([Q8_0 파일](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)) | 2.4GB | 처음 켤 때 자동 | Apache 2.0 |
+| 말을 글자로 (CPU · 저사양) | [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (`Q4_K_M`, RAM ~1.0GB) | 1.3GB | GPU 없을 때 자동 (`CALL_SIDEKICK_STT_CPU=1` 강제 가능) | Apache 2.0 |
 | 주제 판단 (로컬 AI를 쓸 때만) | [Gemma 4 12B](https://huggingface.co/unsloth/gemma-4-12b-it-GGUF) Q4_K_M | 7.1GB | `install-local-ai.bat` | Apache 2.0 |
 
-모델은 `내 사용자 폴더\.talk-visuals`에 저장됩니다. 음성 모델은 그래픽카드 없이도 돌아갑니다. 4초짜리 말을 받아쓰는 데 CPU(라이젠 7 9800X3D)로 0.5초, 그래픽카드(RTX 5070 Ti)로 0.1초 걸렸습니다.
+모델은 `내 사용자 폴더\.call-sidekick`에 저장됩니다. 음성 모델은 그래픽카드 없이도 돌아갑니다. 4초짜리 말을 받아쓰는 데 CPU(라이젠 7 9800X3D)로 0.5초, 그래픽카드(RTX 5070 Ti)로 0.1초 걸렸습니다.
 
 ### AI에게 설치 맡기기
 
 클로드 코드나 코덱스 같은 AI에게 이렇게 시키면 됩니다.
 
 ```text
-https://github.com/kyech2103/call-auto-visuals 를 내 PC에 설치해 줘. README의 "설치하는 AI가 볼 순서"를 따라 해.
+https://github.com/kyech2103/call-sidekick 를 내 PC에 설치해 줘. README의 "설치하는 AI가 볼 순서"를 따라 해.
 ```
 
 <details>
@@ -129,9 +133,10 @@ https://github.com/kyech2103/call-auto-visuals 를 내 PC에 설치해 줘. READ
    - 그보다 작거나 NVIDIA가 아니면 **AI 에이전트**를 씁니다. 대화 글이 그 AI의 회사로 전송된다는 점을 꼭 알립니다.
 4. 로컬 AI라면 저장소 폴더에서 `cmd /c ".\install-local-ai.bat < nul"`을 실행합니다. 디스크 여유 공간이 12GB 이상 필요합니다. "설치가 끝났습니다"가 나오면 성공입니다.
 5. AI 에이전트라면 그 프로그램이 설치되고 로그인돼 있는지 확인합니다. 로그인은 사용자가 직접 합니다.
-6. `start.bat`을 새 창으로 켭니다. 처음에는 음성 인식 모델을 받느라 몇 분 걸립니다. 실행 창에 "준비 끝"이 나오고 "통화 자료화면" 창이 뜨면 성공입니다.
+6. `start.bat`을 새 창으로 켭니다. 처음에는 음성 인식 모델을 받느라 몇 분 걸립니다. 실행 창에 "준비 끝"이 나오고 "통화 사이드킥" 창이 뜨면 성공입니다.
 7. AI 에이전트는 사용자가 창의 **설정**에서 직접 고르게 합니다.
-8. 통화하는 사람들에게 이 프로그램을 쓴다고 미리 알리라고 안내합니다.
+8. **실시간 음성 총무 스킬**도 쓸 경우 `cmd /c ".\install-skill.bat < nul"`을 실행해 가상환경·`repo.txt`·스킬 교차점을 연결합니다. 선택적으로 `ego-browser` 설치 여부를 알리고, Antigravity에서 새 대화를 열어 **`Gemini Helium (Low~Medium)`**을 고른 뒤 `/call-sidekick`으로 실행하도록 안내합니다.
+9. 통화하는 사람들에게 이 프로그램을 쓴다고 미리 알리라고 안내합니다.
 
 </details>
 
@@ -139,7 +144,7 @@ https://github.com/kyech2103/call-auto-visuals 를 내 PC에 설치해 줘. READ
 <summary>로컬 AI를 손으로 설치하기</summary>
 
 ```powershell
-$d = "$env:USERPROFILE\.talk-visuals"; mkdir "$d\llama.cpp" -Force
+$d = "$env:USERPROFILE\.call-sidekick"; mkdir "$d\llama.cpp" -Force
 $r = "https://github.com/ggml-org/llama.cpp/releases/download/b13689"
 curl.exe -L -o "$d\a.zip" "$r/llama-b13689-bin-win-cuda-13.5-x64.zip"
 curl.exe -L -o "$d\b.zip" "$r/cudart-llama-bin-win-cuda-13.5-x64.zip"
@@ -149,14 +154,14 @@ curl.exe -L -o "$d\gemma-4-12b-it-Q4_K_M.gguf" "https://huggingface.co/unsloth/g
 
 </details>
 
-llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `TALK_VISUALS_LLAMA`(llama-server.exe 경로)와 `TALK_VISUALS_MODEL`(gguf 경로)로 지정할 수 있습니다.
+llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKICK_LLAMA`(llama-server.exe 경로)와 `CALL_SIDEKICK_MODEL`(gguf 경로)로 지정할 수 있습니다.
 
 ## 쓰는 법
 
 1. `start.bat`을 더블클릭합니다. 처음에는 나머지 구성 요소를 받느라 몇 분 걸리고, 다음부터는 10초쯤 걸립니다.
-2. 쓰는 통화 프로그램(디스코드, 줌 등)에서 화면 공유 → 창 → "통화 자료화면"을 고릅니다.
+2. 쓰는 통화 프로그램(디스코드, 줌 등)에서 화면 공유 → 창 → "통화 사이드킥"을 고릅니다.
 3. 평소처럼 대화합니다. 중심 주제를 말하고 3~4초쯤 뒤 화면이 바뀌고, 설명과 사양표는 몇 초 더 있다가 붙습니다.
-4. 끝나면 "통화 자료화면" 창을 닫습니다. 20초 뒤 전부 종료됩니다.
+4. 끝나면 "통화 사이드킥" 창을 닫습니다. 20초 뒤 전부 종료됩니다.
 
 창 위에서 마우스를 움직이면 버튼이 나옵니다.
 
@@ -169,9 +174,9 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `TALK_VISUALS
 
 **새 버전이 나오면** 켰을 때 창 아래에 알림과 바뀐 점이 뜹니다. "업데이트"를 누르면 받고, 다시 켜면 적용됩니다. 첫 주제가 뜨면 알림은 사라지고, 나중에 설정에서 받을 수 있습니다. 직접 고친 파일이 있으면 덮어쓰지 않고 멈춥니다. 알림이 없던 예전 버전을 쓰고 있다면 폴더에서 `git pull`을 한 번 실행하세요. `uv.lock` 때문에 막히면 `git checkout uv.lock`을 먼저 실행하면 됩니다.
 
-**은어나 줄임말을 못 알아들을 때**는 설정의 "자주 쓰는 말"에 한 줄에 하나씩 `증바람 = 롤 증강 칼바람 모드`처럼 적고 저장하세요. 잘못 들은 말을 바로잡고, 실제로 있는 이름인지도 의심하지 않습니다. 롤, 롤체, 데바데, 렘넌트 2, 티원 같은 22개는 `words.txt`에 이미 들어 있습니다. 적은 말은 `~/.talk-visuals/words.txt`에 저장되고, 에이전트를 쓰면 다음 실행부터 적용됩니다.
+**은어나 줄임말을 못 알아들을 때**는 설정의 "자주 쓰는 말"에 한 줄에 하나씩 `증바람 = 롤 증강 칼바람 모드`처럼 적고 저장하세요. 잘못 들은 말을 바로잡고, 실제로 있는 이름인지도 의심하지 않습니다. 롤, 롤체, 데바데, 렘넌트 2, 티원 같은 22개는 `words.txt`에 이미 들어 있습니다. 적은 말은 `~/.call-sidekick/words.txt`에 저장되고, 에이전트를 쓰면 다음 실행부터 적용됩니다.
 
-**화면이 안 바뀔 때**는 설정에서 막대가 움직이는지 보세요. "상대방 음성" 막대가 멈춰 있으면 통화 프로그램의 출력 장치와 같은 장치를 고르면 됩니다. 윈도우 볼륨을 0으로 내리면 소리를 못 받으니, 스피커를 끄고 싶으면 볼륨 대신 음소거를 쓰세요. 무엇이 떴고 무엇을 "없는 이름"이라며 넘겼는지는 `~/.talk-visuals/화면기록.txt`에 있습니다.
+**화면이 안 바뀔 때**는 설정에서 막대가 움직이는지 보세요. "상대방 음성" 막대가 멈춰 있으면 통화 프로그램의 출력 장치와 같은 장치를 고르면 됩니다. 윈도우 볼륨을 0으로 내리면 소리를 못 받으니, 스피커를 끄고 싶으면 볼륨 대신 음소거를 쓰세요. 무엇이 떴고 무엇을 "없는 이름"이라며 넘겼는지는 `~/.call-sidekick/화면기록.txt`에 있습니다.
 
 **화면이 너무 자주 바뀌거나 둔할 때**는 숫자를 조절하세요. 작을수록 민감합니다. 로컬 AI는 `app.py`의 `LONG_TALK`(글자 수. 앞은 고유한 이름, 뒤는 흔한 말), 에이전트는 `agent.py`의 `Saver(...)`(작을수록 토큰도 더 씁니다)입니다.
 
@@ -200,6 +205,8 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `TALK_VISUALS
 | `messages/` | 배치 파일이 보여 주는 한글 안내문 | |
 | `words.txt` | 자주 쓰는 은어와 줄임말 | |
 | `install_local_ai.py` | 로컬 AI에 필요한 것 받기 | |
+| `install-skill.bat` / `install_skill.py` | 총무 스킬 가상환경·`repo.txt`·교차점 자동 연결 | |
+| `skills/call-sidekick/` | 실시간 음성 총무 스킬 (`SKILL.md`, `voice_feed.py`, `sidekick.py`, `recipes/`) | |
 
 ### 정확도
 
@@ -233,6 +240,7 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `TALK_VISUALS
 - `test_update.py`: 새 버전을 알리고 받는 것과, 고친 파일이 있으면 멈추는 것
 - `test_bat.py`: 배치 파일에 한글이 없는지. 있으면 가끔 설치가 실패함
 - `test_agent.py`: 에이전트의 답 읽기와 토큰 아끼는 규칙
+- `test_call_sidekick.py`: Call Sidekick 런타임(보안/Bearer 토큰/CSRF, 유휴 워치독, 5분류 게이트/쿨다운/협업·소유자 모드, 바이템포럴 RAM 원장, `gen_id` 409 폐기, `browser_lease`, SSE 브리핑 카드, `sidekick.py` CLI)
 - `check_agent.py`: 에이전트 방식의 질문 횟수와 토큰 측정 (기본은 로컬 AI가 대역이라 한도를 쓰지 않음)
 - `check_topics.py 1`~`4`: 대본 대화로 주제 판단 채점. 3은 20대 친구들의 대화, 4는 은어를 잘못 받아 적은 글
 - `bench.py local|stand-in|claude-haiku 글폴더 -v [녹음 시작 끝]`: 위 표의 채점. 정답은 `gold.py`. `claude-haiku`는 구독 한도를 씁니다
@@ -242,6 +250,22 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `TALK_VISUALS
 - `run_ui_only.py`와 `say.py "대사"`: 소리 없이 화면만 시험
 
 `play.py`와 `check_speech.py`가 쓰는 `tests/wav/`의 음성은 저장소에 없습니다. 16kHz 모노 WAV를 `1.wav`, `2.wav`처럼 직접 넣으면 됩니다.
+
+## 에이전트 스킬: 범용 실시간 음성 작업 비서 (`call-sidekick` v2)
+
+단순 자료화면 대신, 통화 참여자 전원(나+친구들)의 음성을 들으며 **쇼핑·PC 부품·게임·여행·일정·회의 등 어떤 도메인이든 능동적으로 조사·비교·계산·브라우저 조작을 병렬 수행하고 SSE 브리핑 보드와 브라우저로 공유**해야 할 때 AI 에이전트(안티그래비티 등) 스킬로 따로 켤 수 있습니다.
+
+- **위치:** `skills/call-sidekick/` (`SKILL.md`, `scripts/voice_feed.py`, `scripts/sidekick.py`, 선택적 플러그인 `recipes/naver_map.mjs`)
+- **쓰는 법:** 기본 `통화 사이드킥`을 닫은 뒤, 에이전트 스킬 폴더(예: `%USERPROFILE%\.gemini\config\skills\call-sidekick`)에 연결하거나 복사하고 에이전트에서 *"통화 대행 시작해 줘"* 또는 `/call-sidekick`처럼 명시적으로 호출합니다.
+- **동작:**
+- **사양별 3단계 게이트 (`--gate auto|local|agent|heuristic`):**
+  - **고사양 PC (`local`, 12~16GB VRAM):** `audio.py` + `stt.py`(Cohere Transcribe 2.0)와 로컬 **Gemma 4 12B**(`llama-server`)를 1단 게이트로 써서 게이트 토큰 0원으로 `IGNORE` / `REMEMBER`(자동 기록) / `UPDATE_RUNNING` / `WAKE_AGENT` / `CANCEL` 5분류 수행.
+  - **저사양 PC · 노트북 (`agent`, VRAM 0GB):** 로컬 모델이 없으면 CPU Cohere 2.0 `Q4_K_M`(1.34GB RAM, 코어 절반 최대 4스레드; `CALL_SIDEKICK_STT_CPU=1` 강제 가능)과 `agent.py` + `Saver` 프리필터로 **`antigravity` (Gemini Helium Low, 영구 `stream-json` 캐시 세션)** → `claude-haiku` → `codex` 순으로 자동 연결(단일 구독만으로 동작, 한도·로그인 오류 시 30초간 화행 휴리스틱 폴백). `--gate-agent`로 직접 지정 가능.
+  - **초경량 (`heuristic`, VRAM 0GB · 게이트 0토큰):** 도메인 무관 화행 규칙 + HUD `[지금 처리]` 버튼만으로 동작.
+- **2단계 총무 본체 권장 모델 · 노력 수준 (연속 실시간 음성 트래킹 기준):** **Antigravity** 메인은 실시간 응답·장시간 쿼터 절약을 위해 **`Gemini Helium (Low~Medium)`** 권장(초장시간 극절약 시 `Hydrogen (Low)`; `High`·`XHigh`·`Neon`·`Carbon`·`Orchestrator`는 메인 지연·누적 쿼터 부담으로 비권장). 무거운 조사·브라우저 조작만 서브에이전트에 `flash` / `inherit` / 예외 시 `pro`로 단발 분리합니다. **Claude Code**는 `Haiku`~`Sonnet`, **Codex**는 `low`~`medium` effort 권장.
+  - 메인은 얇은 오케스트레이터로 귀를 열어 둔 채 `self` 서브에이전트를 병렬 실행하며, 카드별 `gen_id`(구결과 409 폐기)와 1슬롯 `browser_lease` 락으로 동시성 충돌을 막습니다.
+  - 상태는 디스크 저장 없이 순수 RAM 바이템포럴 원장에만 유지하고(SQLite 3.45.3 WAL-Reset 버그 회피), 범용 브리핑 카드(`summary`/`table`/`calc`/`checklist`/`links`)를 **SSE HUD(`sidekick.py hud`)**에 실시간 표시합니다.
+- **보안 및 자원 보호:** 랜덤 루프백 포트 + `Bearer` 토큰 + `Host`/`Origin`/`Sec-Fetch-Site`/`X-Call-Sidekick` CSRF 가드로 외부 웹 SSRF/DNS 리바인딩을 차단하며, 실제 활동이 30분 동안 없으면 마이크와 VRAM을 비우고 자동 종료합니다(`--idle-timeout`). 기본값은 다화자 전원 협업 허용(공개방용 `--owner-only-control` 옵션 지원), 결제·예약 확정·삭제 등 불가역 행동은 화자 불문 절대 금지입니다.
 
 ### 새 버전 내기
 

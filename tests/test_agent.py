@@ -1,7 +1,7 @@
 """에이전트 연결부의 규칙을 가짜 답으로 확인한다. 토큰을 쓰지 않는다."""
 import sys
 sys.path.insert(0, ".")
-from agent import AgentBrain, explain_failure, read_json, to_plan
+from agent import AGENTS, AgentBrain, explain_failure, read_json, to_plan
 
 assert to_plan(read_json('{"keep":1}'))["action"] == "keep"
 p = to_plan(read_json('네!\n```json\n{"title":"공매도","show":"explain","summary":"설명입니다.","items":[{"name":"a","text":"b"},{"name":"c","text":"d"}]}\n```'))
@@ -20,4 +20,6 @@ assert s.verdict(200, 20, True, False, 113) == "wait"  # 방금 물었다
 assert s.verdict(200, 20, False, True, 120) == "skip"  # 지금 화면 얘기를 계속한다
 assert s.verdict(200, 20, False, True, 121) == "skip" and s.verdict(200, 20, False, True, 122) == "ask"  # 두 번 넘겼으면 묻는다
 assert s.verdict(12, 1, True, True, 130) == "ask"  # "그게 뭐야?"
+assert AgentBrain("claude-haiku").spare is None and hasattr(AgentBrain, "prewarm")
+assert AGENTS["antigravity"][2] == "gemini-helium-low" and AgentBrain("antigravity")._agy_proc is None
 print("에이전트 연결부 테스트 통과")

@@ -239,7 +239,7 @@ class Media:
         """오픈버스(openverse.org): 누구나 쓰라고 공개한 무료 사진 검색. 음식, 장소, 운동 같은 일반 주제에 강하다. 하루 200번까지라 모자랄 때만 쓴다."""
         try:
             async with self.http.get("https://api.openverse.org/v1/images/", params={"q": query, "page_size": 20},
-                                     headers={"User-Agent": "talk-visuals/1.0"}, timeout=aiohttp.ClientTimeout(total=2.5)) as r:
+                                     headers={"User-Agent": "call-sidekick/1.0"}, timeout=aiohttp.ClientTimeout(total=2.5)) as r:
                 found = (await r.json())["results"] if r.status == 200 else []
         except (aiohttp.ClientError, asyncio.TimeoutError, ValueError, KeyError) as e:
             log.warning("오픈버스 검색 실패 %r: %s", query, e)

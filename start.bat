@@ -3,7 +3,7 @@ rem Keep this file ASCII only: cmd sometimes splits lines wrongly when a batch f
 rem Korean messages live in the messages folder.
 chcp 65001 >nul
 cd /d "%~dp0"
-set "UV_PROJECT_ENVIRONMENT=%USERPROFILE%\.talk-visuals\venv"
+set "UV_PROJECT_ENVIRONMENT=%USERPROFILE%\.call-sidekick\venv"
 set PYTHONIOENCODING=utf-8
 where uv >nul 2>nul || (type messages\need-uv.txt & pause & exit /b 1)
 rem --frozen: a changed uv.lock would look like a user edit and block updates

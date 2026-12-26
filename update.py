@@ -10,8 +10,8 @@ from pathlib import Path
 import aiohttp
 
 ROOT = Path(__file__).parent
-SITE = "https://github.com/kyech2103/call-auto-visuals"
-LATEST = "https://api.github.com/repos/kyech2103/call-auto-visuals/releases/latest"
+SITE = "https://github.com/kyech2103/call-sidekick"
+LATEST = "https://api.github.com/repos/kyech2103/call-sidekick/releases/latest"
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text("utf-8"))["project"]["version"]
 TAG = re.compile(r"v\d{1,4}\.\d{1,4}\.\d{1,4}")
 log = logging.getLogger("update")
@@ -24,7 +24,7 @@ def number(version):
 async def check():
     """지금보다 새 정식 버전이 있으면 {"tag", "notes"}, 없거나 확인하지 못했으면 None."""
     try:
-        async with aiohttp.ClientSession(headers={"User-Agent": "call-auto-visuals"}, timeout=aiohttp.ClientTimeout(total=8)) as http:
+        async with aiohttp.ClientSession(headers={"User-Agent": "call-sidekick"}, timeout=aiohttp.ClientTimeout(total=8)) as http:
             async with http.get(LATEST) as r:
                 if r.status != 200:  # 404는 아직 정식 버전을 낸 적이 없다는 뜻
                     return None

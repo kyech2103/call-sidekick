@@ -85,7 +85,7 @@ wheels = [
 ]
 
 [[package]]
-name = "call-auto-visuals"
+name = "call-sidekick"
 version = "0.2.1"
 source = { virtual = "." }
 dependencies = [

@@ -1,4 +1,5 @@
 """한국어 음성 → 글자 (transcribe.cpp로 돌리는 Cohere Transcribe 2.0). 그래픽카드가 없으면 CPU로 한다."""
+import os
 import re
 from pathlib import Path
 
@@ -6,8 +7,9 @@ import numpy as np
 import transcribe_cpp
 from huggingface_hub import hf_hub_download
 
-FOLDER = Path.home() / ".talk-visuals" / "models" / "cohere-transcribe-2.0"
+FOLDER = Path.home() / ".call-sidekick" / "models" / "cohere-transcribe-2.0"
 COHERE = "handy-computer/cohere-transcribe-2.0-gguf", "cohere-transcribe-2.0-Q8_0.gguf"
+COHERE_CPU = "handy-computer/cohere-transcribe-2.0-gguf", "cohere-transcribe-2.0-Q4_K_M.gguf"
 VERSION = "c5ee570b152bafdede71a08da15a10526d889209"  # 시험해 본 그 파일만 받는다
 ROOM = 5e9  # 모델이 쓰는 그래픽 메모리는 약 2.5GB. 이보다 작은 카드에서는 다른 프로그램과 다투므로 CPU를 쓴다
 
@@ -35,27 +37,36 @@ CONNECTED = 2  # 앞말이 끝나고 이만큼(초) 안에 시작했으면 이�
 
 def graphics_card():
     """음성 모델을 올릴 그래픽카드. 없으면 None."""
+    if os.environ.get("CALL_SIDEKICK_STT_CPU") == "1":
+        return None
     return next((d for d in transcribe_cpp.backends() if d.device_type == "gpu" and d.memory_total > ROOM), None)
 
 
-def download():
-    path = FOLDER / COHERE[1]
+def download(cpu=False):
+    repo, name = COHERE_CPU if cpu else COHERE
+    path = FOLDER / name
     if not path.exists():  # 다 받은 뒤에야 이 이름으로 바뀌므로, 있으면 온전한 파일이다
-        print("음성 인식 모델(2.4GB)을 받습니다. 처음 한 번만 받습니다.", flush=True)
-        hf_hub_download(*COHERE, revision=VERSION, local_dir=FOLDER)
+        size = "1.3GB" if cpu else "2.4GB"
+        print(f"음성 인식 모델({size})을 받습니다. 처음 한 번만 받습니다.", flush=True)
+        hf_hub_download(repo, name, revision=VERSION, local_dir=FOLDER)
     return path
 
 
 class Transcriber:
     def __init__(self):
-        path, card = download(), graphics_card()
+        card = graphics_card()
+        path = download(cpu=card is None)
+        self.on_gpu = bool(card)
+        self.together = TOGETHER if card else 10
         try:
             self._load(path, card or self._cpu())
         except transcribe_cpp.errors.TranscribeError as e:
             if not card:
                 raise
             print(f"그래픽카드로 음성 인식을 시작하지 못해 CPU로 합니다: {e!r}", flush=True)
-            self._load(path, self._cpu())
+            self.on_gpu = False
+            self.together = 10
+            self._load(download(cpu=True), self._cpu())
         self.last = {}  # 화자 -> (소리, 글, 끝난 시각)
 
     @staticmethod
@@ -64,7 +75,12 @@ class Transcriber:
 
     def _load(self, path, device):
         self.model = transcribe_cpp.Model(path, device=device)
-        self.session = self.model.session()
+        if device.device_type == "cpu":
+            # 디스코드·브라우저와 코어를 나누도록 절반(최대 4스레드)만 쓴다
+            threads = max(2, min(4, (os.cpu_count() or 4) // 2))
+            self.session = self.model.session(n_threads=threads)
+        else:
+            self.session = self.model.session()
         self.session.run(np.zeros(RATE, np.float32), language="ko")  # 첫 실행은 준비 때문에 느리므로 미리 한 번 돌린다
 
     def listen(self, source, audio, ended):
@@ -73,7 +89,7 @@ class Transcriber:
         text = ""
         before, said, until = self.last.get(source, (None, "", 0))
         gap = ended - len(audio) / RATE - until
-        if said and gap < CONNECTED and (len(before) + len(audio)) / RATE <= TOGETHER:
+        if said and gap < CONNECTED and (len(before) + len(audio)) / RATE <= self.together:
             if gap < 0:  # 쉬지 않고 이어진 말은 앞 토막의 끝이 새 토막에 겹쳐 있다
                 before = before[: max(0, len(before) + int(gap * RATE))]
             whole = np.concatenate([before, np.zeros(int(max(gap, 0) * RATE), np.float32), audio])
