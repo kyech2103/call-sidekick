@@ -28,8 +28,8 @@ description: PC 통화(디스코드·줌 등) 참여자 전원(나+상대)의 �
 | 런타임 | 메인 총무 *(통화 내내 켜 둔 초저지연 지휘자)* | 서브에이전트 *(단발 백그라운드, 난이도별 분배)* | 메인 비권장 |
 | :--- | :--- | :--- | :--- |
 | **Antigravity** | **`Gemini Helium (Low)`** 기본 권장 *(최저 지연·장시간 쿼터 절약·전 플랜 포함)*<br>다중 카드 동시 조율이 잦으면 **`Helium (Medium)`**<br>*(초장시간 극절약 시 `Hydrogen (Low)`)* | 단순 검색·계산·재평가: `Model="flash"`<br>일반 웹·에고라이트 조작: `inherit` *(또는 `Helium Medium`)*<br>까다로운 복합 분석·사이트 조작 1건: `Model="pro"` 단발 투입 후 종료 | `High`·`XHigh`, `Neon`·`Carbon`, `Orchestrator`<br>*(매 음성 이벤트마다 사고 지연·누적 컨텍스트 쿼터 급소모)* |
-| **Claude Code** | `Haiku` 또는 `Sonnet` *(저지연)* | 무거운 조사·조작만 `Sonnet` 단발 분리 | 장문 고추론 모드 |
-| **Codex** | `low`~`medium` effort | `low`~`medium` effort | 과도한 `high`/`xhigh` |
+| **Claude Code** | `Haiku (Low~Medium)` 또는 `Sonnet (Low)` *(저지연)* | 무거운 조사·조작만 `Sonnet` 단발 분리 | 장문 고추론 모드 |
+| **Codex** | 경량 모델 `(Low~Medium)` | `low`~`medium` effort | 과도한 `high`/`xhigh` |
 
 ### 에이전트 런타임별 병렬 위임 방식
 
@@ -60,6 +60,8 @@ description: PC 통화(디스코드·줌 등) 참여자 전원(나+상대)의 �
    & "$env:USERPROFILE\.call-sidekick\venv\Scripts\python.exe" "<SKILL_DIR>\scripts\sidekick.py" wait --after 0 --timeout 300
    ```
    - `WaitMsBeforeAsync: 500`, `IsDaemon: false`로 백그라운드 실행 후 **도구 호출을 멈추고 턴 종료**.
+   - **시작 시 1줄 모델 리마인더 고정 출력:** 청취를 시작하며 사용자에게 남기는 첫 응답에 아래 1줄을 항상 포함한다(별도 승인 대기로 멈추지 않고 바로 `wait`에 진입 — 무거운 모델·높은 노력 수준으로 켰다면 사용자가 바로 중지 후 전환):
+     > `💡 실시간 통화 권장 세팅: Antigravity=Gemini Helium(Low~Medium) · Claude=Haiku(Low~Medium)/Sonnet(Low) · Codex=경량 모델(Low~Medium) — 무거운 모델이나 High·XHigh/Orchestrator 모드 중이면 중지 후 새 대화에서 전환해 주세요.`
 
 ## 2. 핵심 운영 규칙: 얇은 메인 오케스트레이터
 

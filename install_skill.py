@@ -62,7 +62,7 @@ def main():
 
     print()
     print("=== 사용 방법 ===")
-    print("1. Antigravity에서 새 대화를 열고 모델을 'Gemini Helium (Low)' (또는 Medium)로 고르세요.")
+    print("1. 새 대화를 열고 가벼운 모델/노력 수준을 고르세요 (Antigravity: Gemini Helium Low~Medium / Claude: Haiku Low~Medium·Sonnet Low / Codex: 경량 Low~Medium).")
     print("2. '/call-sidekick' 또는 '통화 대행 시작해 줘'라고 입력하면 실시간 음성 총무가 켜집니다.")
     print("3. 고사양 PC(VRAM 12GB+)는 install-local-ai.bat으로 로컬 12B(0원), 없으면 저사양 모드로 자동 동작합니다.")
 
