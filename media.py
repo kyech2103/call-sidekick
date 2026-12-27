@@ -16,7 +16,7 @@ import lxml.html
 import numpy as np
 import yt_dlp
 
-from brain import read_words
+from brain import lookalikes, read_words
 from ddgs import DDGS
 
 log = logging.getLogger("media")
@@ -136,11 +136,56 @@ def pick_images(names, found, busy=("ytimg.com",)):
 NOT_READ = ("youtube.com", "namu.wiki", "instagram.com", "facebook.com", "x.com", "tiktok.com")  # 글이 없거나 프로그램이 읽는 것을 막는 곳
 
 
+def open_address(url):
+    """본문이 바로 보이는 주소. 네이버 블로그의 PC용 주소는 본문이 다른 틀 안에 있다."""
+    return re.sub(r"^https?://blog\.naver\.com/", "https://m.blog.naver.com/", url)
+
+
 def readable(url):
     """직접 열어 읽을 만한 웹 문서인지. 광고 링크와 내부 주소는 뺀다."""
     u = urlsplit(url)
     host = u.hostname or ""
     return u.scheme in ("http", "https") and "." in host and not re.fullmatch(r"[\d.]+|.*:.*|.*\.(local|internal)", host) and not host.endswith(NOT_READ)
+
+
+DATED = r"\s*([A-Z][a-z]{2} \d{1,2}, 20\d\d)[ ·]*"
+
+
+def is_old(hit, days=200):
+    """검색 요약문 앞에 적힌 날짜("Sep 3, 2025 ·")로 본 묵은 글인지. 이미 나온 제품을 출시 전 소문으로 설명하지 않게 뒤로 미룬다."""
+    m = re.match(DATED, hit["body"])
+    try:
+        return bool(m) and time.time() - time.mktime(time.strptime(m[1], "%b %d, %Y")) > days * 86400
+    except (ValueError, OverflowError):
+        return False
+
+
+RUMOR = re.compile(r"루머|예상|유출|전망|소문|렌더링|기대작|미정|(공개|출시|발표|발매|개봉)(될|할|일 듯|를 앞두)")
+
+
+def flat(text):
+    return re.sub(r"\s", "", text).lower()
+
+
+def has_model(title, text):
+    """이름이 그대로 이어져 있는지. "RTX 5070 구매 가이드, 4070 Ti급"을 5070 Ti의 글로 보지 않는다. 앞에 붙는 상표는 띄어 있어도 된다("라이젠7 6세대 9800X3D")."""
+    words = title.split()
+    at = next((i for i, w in enumerate(words) if re.search(r"\d", w)), 0)
+    return flat("".join(words[at:])) in flat(text)
+
+
+def selling(hits):
+    """다나와 요약문들에 적힌 판매가 한 줄. 구성(용량, 제조사)마다 달라서 범위로 적는다. 통신사 약정가, 해외 구매가, 배송비가 섞이지 않게 "최저가 구매하기" 바로 앞의 값만 본다. 없으면 빈 글."""
+    found = sorted({int(m[1].replace(",", "")) for x in hits if "danawa.com" in x["href"]
+                    for m in re.finditer(r"([\d,]{5,})원\s*(?:무료배송|[\d,]+원)?\s*최저가", x["body"])})
+    if not found or found[0] < 1000 or found[0] * 2 < found[-1]:  # 두 배 넘게 벌어지면 다른 물건이 섞인 것이다
+        return ""
+    return "판매가 | " + "~".join(f"{n:,}" for n in dict.fromkeys((found[0], found[-1]))) + "원 (다나와)"
+
+
+def is_rumor(hit):
+    """나오기 전에 쓴 글인지. "출시일 스펙 가격"으로 찾으면 이런 글이 이미 나온 제품의 공식 자료보다 먼저 온다."""
+    return bool(RUMOR.search(hit["title"] + " " + hit["body"]))
 
 
 def pull_facts(page, words, room=1500):
@@ -175,6 +220,8 @@ def pull_facts(page, words, room=1500):
 
 
 class Media:
+    empty = 0  # 야후가 잇달아 빈 답을 준 횟수
+
     def __init__(self):
         self.http = aiohttp.ClientSession(headers=UA, timeout=aiohttp.ClientTimeout(total=5))
         self.cache = OrderedDict()  # 이미지 id -> (종류, 바이트)
@@ -210,11 +257,15 @@ class Media:
         mark = await asyncio.to_thread(_fingerprint, data)
         if mark is None:
             return None
+        return self.keep(kind, data), mark
+
+    def keep(self, kind, data):
+        """화면에서 불러 갈 수 있게 그림을 담아 두고 주소를 돌려준다."""
         key = hashlib.sha1(data).hexdigest()[:16]
         self.cache[key] = (kind, data)
         while len(self.cache) > 120:
             self.cache.popitem(last=False)
-        return f"/img/{key}", mark
+        return f"/img/{key}"
 
     @staticmethod
     def _search_images(query):
@@ -263,10 +314,14 @@ class Media:
     async def look_up(self, plan):
         """사진과 영상을 찾으면서 이름이 진짜인지 확인한다. (고친 plan, 이미지 주소들)을 돌려주고, 가짜 이름이면 None."""
         watching = self.watch(plan.get("video_query") or plan["title"])
-        ko, en = await asyncio.gather(
-            asyncio.to_thread(self._search_images, plan["image_query"]),
-            asyncio.to_thread(self._search_images, plan["image_query_en"]) if plan["image_query_en"] else asyncio.sleep(0, []),
-        )
+        english = asyncio.ensure_future(asyncio.to_thread(self._search_images, plan["image_query_en"]) if plan["image_query_en"] else asyncio.sleep(0, []))
+        ko = await asyncio.to_thread(self._search_images, plan["image_query"])
+        await asyncio.wait({english}, timeout=1.5)  # 거드는 사진이라 오래 기다리지 않는다
+        if not english.done():
+            english.cancel()
+            en = []
+        else:
+            en = english.result()
         if plan["action"] != "search":  # 사람이 직접 입력한 말은 의심하지 않는다
             pictures = [title for _, title in ko]
             # 자주 나오는 말로 적어 둔 이름은 의심하지 않는다. "티원"은 영상 제목에 T1로만 나와서 확인할 길이 없다
@@ -332,22 +387,33 @@ class Media:
     # ---------- 글 자료 ----------
     @staticmethod
     def _search_text(query, engine):
-        try:
-            found = DDGS(timeout=5).text(query, region="kr-kr", safesearch="on", max_results=7, backend=engine)
-            return [x for x in found if "bing.com/aclick" not in x["href"]]  # 광고
-        except Exception as e:
-            log.warning("글 검색 실패 %s %r: %s", engine, query, str(e)[:80])
-            return []
+        # 야후는 같은 검색도 열에 네 번은 빈 답을 줘서 다시 묻는다. 계속 비면 잠시 막힌 것이니 한 번씩만 묻는다
+        for left in reversed(range(3 if engine == "yahoo" and Media.empty < 9 else 1)):
+            try:
+                found = DDGS(timeout=5).text(query, region="kr-kr", safesearch="on", max_results=7, backend=engine)
+                if found := [x for x in found if "bing.com/aclick" not in x["href"]]:  # 광고
+                    Media.empty = 0 if engine == "yahoo" else Media.empty
+                    return found
+                else:
+                    Media.empty += engine == "yahoo"
+            except Exception as e:
+                Media.empty += engine == "yahoo"
+                if not left:
+                    log.warning("글 검색 실패 %s %r: %s", engine, query, str(e)[:80])
+        return []
+
+    async def _find(self, query):
+        """글 검색 하나. 없는 엔진 이름을 주면 ddgs가 느린 사이트를 모두 뒤져 다음 검색까지 10초 넘게 막으므로, 되는 것 하나만 쓴다. 비면 위키백과로 넘어간다."""
+        return await asyncio.to_thread(self._search_text, query, "yahoo")
 
     async def texts(self, title, basic, asked):
-        """설명의 근거가 될 검색 요약문: 기본 뜻(basic), 대화에서 궁금해한 것(asked), 나무위키. (자료, 출처 사이트들)"""
-        # 야후가 한글 검색에 가장 낫지만 무작위로 빈 결과를 준다. 다 비면 한 번 더 묻는다
-        asks = list(dict.fromkeys([("yahoo", basic), ("yahoo", asked), ("yahoo", title + " 나무위키"), ("startpage", basic)]))
+        """설명의 근거가 될 검색 요약문: 기본 뜻(basic), 대화에서 궁금해한 것(asked), 나무위키. (자료, 출처 사이트들, 문서별 [{url, text}])"""
+        asks = list(dict.fromkeys([basic, asked, title + " 나무위키"]))
         for wait in (0, 0.5):
             await asyncio.sleep(wait)
-            left = [asyncio.ensure_future(asyncio.to_thread(self._search_text, q, e)) for e, q in asks]
+            left = [asyncio.ensure_future(self._find(q)) for q in asks]
             got, left = await asyncio.wait(left, timeout=1.5)
-            while left and not any(t.result() for t in got):  # 1.5초 안에 온 것이 있으면 나머지는 기다리지 않는다
+            while left and len({x["href"] for t in got for x in t.result()}) < 3:  # 1.5초 안에 넉넉히 왔으면 나머지는 기다리지 않는다
                 more, left = await asyncio.wait(left, return_when=asyncio.FIRST_COMPLETED)
                 got |= more
             found = {}
@@ -355,11 +421,12 @@ class Media:
                 found.update((x["href"], x) for x in hits[:5])
             if len(found) >= 3:
                 sites = [urlsplit(x["href"]).netloc.removeprefix("www.") for x in found.values()]
-                return "\n".join(f"- {x['title']}: {x['body'][:260]}" for x in found.values())[:3500], sorted(dict.fromkeys(sites), key=lambda s: s != "namu.wiki")[:3]
-        return "", []
+                read = [{"url": x["href"], "text": f"{x['title']}: {x['body'][:260]}"} for x in found.values()]
+                return "\n".join("- " + r["text"] for r in read)[:3500], sorted(dict.fromkeys(sites), key=lambda s: s != "namu.wiki")[:3], read
+        return "", [], []
 
     async def _read(self, url, words):
-        url = re.sub(r"^https?://blog\.naver\.com/", "https://m.blog.naver.com/", url)  # PC용 주소는 본문이 다른 틀 안에 있다
+        url = open_address(url)
         try:
             async with self.http.get(url) as r:
                 if r.status != 200 or "html" not in r.headers.get("Content-Type", ""):
@@ -375,19 +442,31 @@ class Media:
         return await asyncio.to_thread(pull_facts, text, words)
 
     async def pages(self, title, query, enough=3):
-        """사양이나 가격처럼 검색 요약문에는 잘 안 나오는 것을 페이지를 열어 읽는다. (자료, 출처 사이트들)"""
+        """사양이나 가격처럼 검색 요약문에는 잘 안 나오는 것을 페이지를 열어 읽는다. (자료, 출처 사이트들, 문서별 [{url, text}])"""
         words = [w for w in title.lower().split() if len(w) >= 2 and w != "vs"]
         hits = []
-        for wait in (0, 0.4, 0.8):  # 검색이 무작위로 빈 결과를 줄 때가 있다
-            await asyncio.sleep(wait)
-            asks = [asyncio.to_thread(self._search_text, q, e) for q, e in dict.fromkeys([(query, "yahoo"), (query, "startpage"), (title, "yahoo")])]
-            for got in await asyncio.gather(*asks):
-                hits += [x for x in got if x["href"] not in {h["href"] for h in hits} and readable(x["href"])]
-            if hits:
-                break
+        asks = [query, title]
+        goods = "스펙" in query and "가격" in query  # 사고파는 기기. 값은 가격 비교 사이트의 요약문에 있다
+        if goods or "출시" in query:
+            asks.append(title + " 출시")  # 말이 짧아야 루머 정리글 대신 기사와 공식 자료가 온다
+        if goods:
+            asks.append(title + " 최저가")
+        left = {asyncio.ensure_future(self._find(q)) for q in dict.fromkeys(asks)}
+        done, left = await asyncio.wait(left, timeout=2.3)
+        while True:
+            for t in done:
+                hits += [x for x in t.result() if x["href"] not in {h["href"] for h in hits} and readable(x["href"])]
+            if hits or not left:
+                break  # 빙은 7초쯤 걸리기도 해서, 다른 곳에서 찾았으면 기다리지 않는다
+            done, left = await asyncio.wait(left, return_when=asyncio.FIRST_COMPLETED)
         # 이름이 제목에 많이 든 문서부터. 다른 제품의 사양을 가져오지 않게 한다. 같으면 한국어 문서부터 (원화 가격, 한글 이름)
-        hits.sort(key=lambda x: (-sum(w in x["title"].lower() for w in words), not re.search(r"[가-힣]", x["title"] + x["body"])))
-        hits = hits[:6]
+        hits.sort(key=lambda x: (bool(lookalikes(title, x["title"])), is_rumor(x), not has_model(title, x["title"]), -sum(w in x["title"].lower() for w in words), is_old(x), not re.search(r"[가-힣]", x["title"] + x["body"])))
+        prices = [x for x in hits if goods and not lookalikes(title, x["title"]) and all(w in x["title"].lower() for w in words) and has_model(title, x["title"]) and "검색" not in x["title"] and re.search(r"\d[\d,]{4,}원|\d+만\s?원", x["body"])][:4]
+        for x in prices:
+            x["body"] = re.sub(DATED, "", x["body"])  # 가격 비교 사이트의 날짜는 제품을 올린 날이다. 두면 오늘 값을 그날 값으로 적는다
+        hits = [x for x in hits if not re.search("통합검색|최저가 검색|검색결과", x["title"])] or hits  # 상품 목록에는 읽을 사양이 없다
+        known = [x for x in hits if not is_rumor(x)]
+        hits = (known if len(known) >= 2 or known and selling(prices) else hits)[:6]  # 이미 팔고 있으면 나오기 전에 쓴 글은 볼 것이 없다
         jobs = {asyncio.ensure_future(self._read(x["href"], words)): x for x in hits}
         left, read, until = set(jobs), [], time.monotonic() + 3
         while left and len(read) < enough and (rest := until - time.monotonic()) > 0:
@@ -395,9 +474,42 @@ class Media:
             read += [(jobs[t], t.result()) for t in done if len(t.result()) >= 80]
         for t in left:
             t.cancel()
-        parts = [f"## {x['title']}\n{x['body'][:200]}\n{text}" for x, text in read] + [f"- {x['title']}: {x['body'][:260]}" for x in hits if x not in [r[0] for r in read]]
+        # 제목은 멀쩡한데 본문이 온통 예상인 글도 있다. 다른 글이 있으면 빼고, 없으면 그렇다고 적어 준다
+        guess = {x["href"] for x, text in read if len(RUMOR.findall(text)) >= 3}
+        if any(x["href"] not in guess and not is_rumor(x) for x, _ in read):
+            read = [r for r in read if r[0]["href"] not in guess]
+            hits = [x for x in hits if x["href"] not in guess]
+        early = lambda x: "[나오기 전 글] " if x["href"] in guess or is_rumor(x) else ""
+        parts = [f"## {early(x)}{x['title']}\n{x['body'][:200]}\n{text}" for x, text in read] + [f"- {early(x)}{x['title']}: {x['body'][:260]}" for x in hits if x not in [r[0] for r in read]]
+        if prices:
+            parts.insert(0, "## 지금 파는 값 (가격 비교 사이트)\n" + selling(prices) + "\n" + "\n".join(f"- {x['title'][:80]}: {x['body'][:160]}" for x in prices))
         sites = [urlsplit(x["href"]).netloc.removeprefix("www.") for x in ([r[0] for r in read] or hits)]
-        return "\n".join(parts)[:6000], list(dict.fromkeys(sites))[:3]
+        return "\n".join(parts)[:6000], list(dict.fromkeys(sites))[:3], [{"url": x["href"], "text": f"{x['title']} {x['body'][:200]}\n{text}"} for x, text in read]
+
+    async def evidence(self, query, title):
+        """질문 하나의 답을 찾을 문서들 [{url, text}]. 답은 검색 요약문에 있는 일이 많다. 요약문을 먼저 주고, 거기 없을 때 쓰도록 본문까지 읽은 것을 한 번 더 준다."""
+        words = [w for w in query.lower().split() if len(w) >= 2]
+        asks = [asyncio.create_task(self._find(q)) for q in dict.fromkeys([query, title])]
+        hits, left = {}, set(asks)
+        while left and len(hits) < 4:
+            done, left = await asyncio.wait(left, timeout=4, return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                break
+            for t in done:
+                hits.update((x["href"], x) for x in t.result() if readable(x["href"]))
+        names = [w for w in title.lower().split() if len(w) >= 2]
+        best = sorted(hits.values(), key=lambda x: (bool(lookalikes(title, x["title"])), -sum(w in (x["title"] + x["body"]).lower() for w in names + words), is_old(x)))[:6]
+        if not best:
+            return
+        page = lambda x, body: {"url": x["href"], "text": f"{x['title']}: {x['body'][:300]}\n{body[:900]}".strip()}
+        jobs = [asyncio.create_task(self._read(x["href"], words)) for x in best[:4]]
+        try:
+            yield [page(x, "") for x in best]
+            await asyncio.wait(jobs, timeout=2)
+            yield [page(x, t.result()) for x, t in zip(best, jobs) if t.done() and t.result()]
+        finally:
+            for t in jobs:
+                t.cancel()
 
     # ---------- 유튜브 ----------
     @staticmethod

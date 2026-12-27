@@ -17,14 +17,16 @@ import unicodedata
 from collections import deque
 from difflib import SequenceMatcher
 from pathlib import Path
+from urllib.parse import quote, urlsplit
 
 from aiohttp import WSMsgType, web
 
 import update
 from agent import AGENTS, AgentBrain, AgentError
 from audio import Capture, list_devices
-from brain import BOARD_HOW, MY_WORDS, Brain
-from media import Media
+from brain import BOARD_HOW, CHANGING, MY_WORDS, Brain, keep_heard_models, newest
+from media import Media, open_address
+from proof import HEIGHT, WIDTH, shoot
 from stt import Transcriber
 
 ROOT = Path(__file__).parent
@@ -58,6 +60,16 @@ HOLD = 30  # 한마디로 나온 화제가 이만큼 안에 다시 이어지지 
 LONG_TALK = {"specific": 12, "common": 30}  # 이보다 길게 얘기했으면 한 번 만에 중심 화제로 인정한다 (글자 수). 흔한 말은 더 깐깐하게 본다
 ASKING = re.compile(r"뭐야|뭐냐|뭔데|뭐지|뭐임|뭔지|무슨 뜻|들어봤|들어 봤|모르겠|몰라\?|알아\?|찾아봐|찾아 봐|보여줘|보여 줘")
 AGENT_REST = 30  # 에이전트가 실패하면 이만큼 쉬었다가 다시 묻는다
+FACT = re.compile(r"얼마(?!나 \S+(?:던지|는지))|몇\s?(?:명|인|시|년|살|개|번|미터|키로|분|만)|언제|며칠|어디서")  # 값을 직접 묻는 말. 한마디뿐이어도 바로 답을 띄운다
+QUESTION = re.compile(r"\?|얼마|몇\s?[가-힣]|언제|어디|누가|누구|왜 |어떻게|어떤|뭐가|무슨|되나|맞나|인가|일까|궁금")
+# "아까 그거 다시 보여줘", "사진으로 보여줘"처럼 화면을 다루는 말. AI에게 묻지 않고 바로 따른다
+SHOW_ME = re.compile(r"(보여|띄워|틀어|바꿔|돌려|열어)\s?(줘|주라|주세요|봐|놔|줄래)|돌아가\s?(자|줘)|가\s?보자")
+AGAIN = re.compile(r"아까|방금|이전|전에|앞에|다시|도로")
+VIEWS = [("video", r"동?영상"), ("map", r"지도"), ("photo", r"사진"), ("board", r"설명|표(?=로|\s|$)")]
+FILLER = re.compile(
+    r"아까|방금|이전|전에|앞에|다시|도로|하던|봤던|보던|나온|말한|얘기|이거|그거|저거|거기|이걸|그걸|화면|동?영상|사진|지도|설명|다음|다른|크게|한\s?번|"
+    r"보여|띄워|틀어|바꿔|돌려|열어|돌아가|주라|주세요|줄래|가\s?보자|보자|잠깐|그냥|이제|야|아|어|좀|그|저|표|거|것|줘|봐|놔|자|으로|로|를|을|은|는|이|가|도|의|에"
+)
 SOLID = re.compile(r"[가-힣A-Za-z0-9]")  # 공백, 기호, ㅋㅋ을 뺀 글자
 WHO = {"me": "나", "others": "상대"}
 log = logging.getLogger("app")
@@ -75,6 +87,8 @@ def record(result, title, seconds=None):
 def same_topic(old, new):
     """"카파도키아 열기구" → "카파도키아 열기구 가격"처럼 말만 덧붙은 것은 같은 주제로 본다.
     한 단어짜리 이름은 다르다. "피자" → "피자라면", "파인애플 피자"는 새로 보여 줄 것이 있다."""
+    if (" vs " in old) != (" vs " in new):  # 하나를 얘기하다 둘을 견주기 시작하면 새로 보여 줄 것이 있다
+        return False
     a, b = ("".join(SOLID.findall(t)).lower() for t in (old, new))
     if b in a or new.lower().startswith(old.lower() + " ") or a in b and " " in old:
         return True
@@ -95,7 +109,7 @@ def is_vague(result):
 
 def is_central(result, talk, held, now):
     """한마디 툭 나온 말이 아니라 실제로 얘기하는 화제인지. held는 (직전에 미뤄 둔 판단, 시각)."""
-    if len(SOLID.findall(talk)) >= LONG_TALK[result.get("kind", "specific")] or ASKING.search(talk):
+    if len(SOLID.findall(talk)) >= LONG_TALK[result.get("kind", "specific")] or ASKING.search(talk) or FACT.search(talk):
         return True
     if not held or now - held[1] > HOLD:
         return False
@@ -112,9 +126,56 @@ def worth_changing(current, result, shown_for):
         return False
     # "RTX 3080 Ti" → "RTX 3090"처럼 이름이 반 넘게 겹치면 비슷한 화면이라, 볼 시간을 준 다음에 바꾼다
     words = set(result["title"].lower().split())
-    if len(words) > 1 and len(words & set(current.lower().split())) * 2 >= len(words) and shown_for < SIBLING_GAP:
+    if "vs" not in words and len(words) > 1 and len(words & set(current.lower().split())) * 2 >= len(words) and shown_for < SIBLING_GAP:
         return False
     return result["action"] == "switch" or shown_for >= REFINE_GAP
+
+
+def goes_stale(plan):
+    """AI가 외운 내용으로 설명하면 낡거나 틀리기 쉬운 주제인지. 가격과 사양, 해마다 바뀌는 값, AI가 모르는 새 이름."""
+    return not plan["made"]["summary"] or plan["prefer"] in ("facts", "compare") or bool(CHANGING.search(f"{plan['title']} {plan['image_query']} {plan['about']}"))
+
+
+def best_basis(made, read):
+    """설명판의 줄이 가장 많이 적혀 있는 문서와, 그 문서에서 표시할 줄. 숫자가 맞는 문서가 없으면 None."""
+    rows = [" ".join(v for k, v in i.items()) for i in made["items"]]
+    numbers = lambda t: set(re.findall(r"\d+", t.replace(",", "")))
+    best, top = None, 0
+    for page in read:
+        there = numbers(page["text"])
+        held = [r for r in rows if numbers(r) and numbers(r) <= there]
+        if len(held) > top:
+            best, top = (page["url"], max(held, key=lambda r: len(numbers(r)))), len(held)
+    return best
+
+
+def screen_order(text, titles, current):
+    """화면을 다루는 말이면 ("back", 지나간 화면 번호)나 ("view", 보는 방식). 다른 할 말이 섞였으면 None을 돌려줘 AI가 판단하게 한다.
+    titles는 오래된 것부터, current는 지금 화면의 번호."""
+    if not SHOW_ME.search(text) or len(SOLID.findall(text)) > 34:
+        return None
+    flat = lambda t: "".join(SOLID.findall(t)).lower()
+    rest = " ".join(re.sub(r"[^가-힣A-Za-z0-9 ]", " ", text).lower().split())
+    named = None
+    for i in reversed(range(len(titles))):
+        words = [w for w in titles[i].lower().split() if len(w) >= 2 and w != "vs"]
+        if words and (flat(titles[i]) in flat(rest) or all(w in rest for w in words) or len(words) > 1 and words[-1] in rest.split()):
+            named = i
+            for w in words:
+                rest = rest.replace(w, " ")
+            rest = " ".join(rest.split()).replace(titles[i].lower(), " ")
+            break
+    if len(SOLID.findall(FILLER.sub("", rest))) > 1:  # "아까 말한 김밥 사진 보여줘"처럼 화면에 없던 것을 찾는 말
+        return None
+    if named is not None and named != current:
+        return "back", named
+    view = next((name for name, word in VIEWS if re.search(word, text)), None)
+    if view and not re.search(r"아까|이전|전에|앞에", text):
+        return "view", view
+    if named is None and AGAIN.search(text) and len(titles) > 1:
+        before = (current if current is not None else len(titles)) - 1
+        return "back", before if before >= 0 else len(titles) - 1
+    return None
 
 
 def board_queries(plan):
@@ -123,7 +184,7 @@ def board_queries(plan):
     if plan["prefer"] == "compare":
         title = title.replace(" vs ", " ")
         return title + " 차이", title + " 비교"
-    return title + " 뜻", plan.get("search") or (about if title.split()[0] in about else f"{title} {about}".strip())
+    return title + " 뜻", newest(plan.get("search") or (about if title.split()[0] in about else f"{title} {about}".strip()))
 
 
 class App:
@@ -142,6 +203,8 @@ class App:
         self.show_task = None
         self.held = None  # 한마디 나와서 더 이어지는지 지켜보는 화제
         self.board_task = None
+        self.reply_task = None
+        self.proofs = set()
         self.wiki_answer = None
         self.paused = False
         self.thinking = False
@@ -154,7 +217,7 @@ class App:
         self.media = None
         self.stt = None
         saved = json.loads(SETTINGS.read_text("utf-8")) if SETTINGS.exists() else {}
-        self.saved_ai = saved.get("ai")
+        self.saved_ai = "claude-sonnet" if saved.get("ai") == "claude-haiku" else saved.get("ai")  # 예전 버전에서 고른 것. 같은 회사의 정해진 모델로 옮긴다
         # 새 버전 알림. state: ""(확인 전, 꺼짐) · latest · found · working · done · failed
         self.news = {"type": "update", "on": saved.get("update", True), "version": update.VERSION, "state": "", "tag": "", "notes": "", "error": ""}
         self.news_task = None
@@ -181,24 +244,47 @@ class App:
 
     def hear(self, who, text, again=False):
         """들은 말을 적는다. again이면 같은 사람의 앞줄을 합쳐서 다시 들은 것이라 그 줄을 대신한다. 새로 늘어난 말을 돌려준다."""
-        new, seen = text, 0
+        new, seen, waiting = text, 0, 0
         if again:
             old = next((i for i in range(len(self.lines) - 1, -1, -1) if self.lines[i][1] == who), None)
             if old is not None:
                 before = len(self.lines[old][2])
                 new = text[before:].strip()
                 if old >= len(self.lines) - self.unseen:
-                    self.unseen, seen = self.unseen - 1, self.lines[old][3]
+                    self.unseen, seen, waiting = self.unseen - 1, self.lines[old][3], 1
                 else:
                     seen = before
                 del self.lines[old]
         self.lines.append((self.clock(), who, text, seen))
+        if new and self.obey(new):
+            self.unseen += waiting  # 이 줄의 앞부분은 아직 판단하지 않았다
+            return new
         if not self.fresh:
             self.first_unseen = self.clock()
         self.fresh.append(new)
         self.unseen += 1
         self.wake.set()
         return new
+
+    def obey(self, text):
+        """화면을 다루는 말이면 바로 따른다."""
+        at = next((i for i, c in enumerate(self.history) if c is self.card), None)
+        order = None if self.paused else screen_order(text, [c["title"] for c in self.history], at)
+        if not order:
+            return False
+        kind, value = order
+        if kind == "back":
+            asyncio.ensure_future(self.open_card(self.history[value]))
+        elif self.card:
+            asyncio.ensure_future(self.send({"type": "mode", "value": value}))
+        return True
+
+    async def open_card(self, card):
+        """지나간 화면을 다시 띄운다. 이미 받아 둔 것이라 바로 뜬다."""
+        if self.show_task:
+            self.show_task.cancel()
+        self.card, self.shown_at = card, self.clock()
+        await self.send(self.view())
 
     def add_line(self, source, text, ended=None, again=False):
         log.info("%s: %s  (%.1f초 만에 인식)", WHO[source], text, time.monotonic() - (ended or time.monotonic()))
@@ -244,6 +330,7 @@ class App:
                 result = await brain.decide(
                     self.card and self.card["title"], older, latest
                 )
+                keep_heard_models(result, [self.card["title"] if self.card else "", *(l[1] for l in older), " ".join(l[1] for l in latest)])
                 self.ai_error = ""
             except AgentError as e:
                 self.ai_error = str(e)
@@ -259,6 +346,10 @@ class App:
             finally:
                 self.thinking = False
             log.info("판단 %.1f초: %s %s (%s)", time.monotonic() - started, result["action"], result["title"], result["prefer"])
+            same = self.card and (result["action"] == "keep" or same_topic(self.card["title"], result["title"]))
+            # "어떻게 진행돼?"처럼 길게 풀어야 하는 것은 설명판이 낫다
+            if same and result["prefer"] in ("", "facts", "image", "video") and self.maybe_reply(brain, older, latest, result) and not self.held:
+                continue
             if result["action"] == "keep" and self.held and self.clock() - self.held[1] <= HOLD:
                 # 화면은 그대로 두라지만, 방금 미뤄 둔 화제를 계속 얘기하는 중이면 그 화제가 중심이다
                 if any(len(w) >= 2 and w in result["about"] for w in self.held[0]["title"].split()):
@@ -286,14 +377,14 @@ class App:
         title = self.card["title"].lower().split() if self.card else []
         on_topic = any(len(w) >= 2 and w != "vs" and w in squeezed for w in title)
         now = self.clock()
-        return brain.saver.verdict(len(squeezed), now - self.first_unseen, bool(ASKING.search(talk)), on_topic, now)
+        return brain.saver.verdict(len(squeezed), now - self.first_unseen, bool(ASKING.search(talk) or (FACT.search(talk) if brain.frugal else "?" in talk)), on_topic, now)
 
     # ---------- 판단 AI 고르기 ----------
     @staticmethod
     def ai_choices():
         """이 PC에서 쓸 수 있는 것만."""
         local = [("local", "로컬 AI (무료, 대화가 밖으로 나가지 않음)")] if all(Path(p).exists() for p in (SERVER_EXE, MODEL)) else []
-        return local + [(name, label) for name, (label, find, _) in AGENTS.items() if find()]
+        return local + [(name, label) for name, (label, find, *_) in AGENTS.items() if name != "claude-haiku" and find()]
 
     async def use_ai(self, name):
         async with self.ai_busy:
@@ -313,11 +404,87 @@ class App:
             self.fresh.clear()
             log.info("판단 AI: %s", name)
 
+    # ---------- 화면 주제에 대한 질문에 답하기 ----------
+    def maybe_reply(self, brain, older, latest, result):
+        """"그거 몇 명이서 해?"처럼 떠 있는 주제에 대해 물으면 그 답을 찾아 화면에 붙인다. 찾기 시작했으면 True."""
+        said = " ".join(text for _, text in latest)
+        card = self.card
+        # 에이전트는 주제를 판단할 때 질문도 함께 적어 온다. 한 번 더 묻지 않는다
+        if not (result.get("ask") if brain.frugal else QUESTION.search(said)) or card not in self.history:
+            return False
+        if self.reply_task and not self.reply_task.done():
+            self.reply_task.cancel()
+        self.reply_task = asyncio.ensure_future(self._reply(brain, card, older, latest, result))
+        return True
+
+    async def _reply(self, brain, card, older, latest, result):
+        started = time.monotonic()
+        try:
+            done = card.setdefault("_asked", [])
+            asked = (result["ask"], result["ask"]) if brain.frugal else await brain.asked(card["title"], older, latest, done)
+            if not asked or any(same_topic(q, asked[0]) for q in card["_asked"]):
+                return
+            question, search = asked
+            card["_asked"] = [*card["_asked"], question][-4:]
+            pages = self.media.evidence(newest(search), card["title"])
+            found, known = None, card.get("_read", [])[:6 if brain.frugal else 2]  # 이미 읽은 자료에 답이 있을 때도 많다
+            try:
+                async for sources in pages:
+                    if sources + known and (found := await brain.reply(question, sources + known)):
+                        break
+                    known = []
+                    if brain.frugal:  # 물을 때마다 구독 한도를 쓰므로 한 번만 찾아본다
+                        return log.info("질문의 답을 찾지 못함: %s", question)
+            finally:
+                await pages.aclose()
+            if not found and (text := await self.ask_wiki(card["title"])):
+                found = await brain.reply(question, [{"url": "https://ko.wikipedia.org/wiki/" + quote(card["title"]), "text": text}])
+            if not found:
+                log.info("질문의 답을 찾지 못함: %s", question)
+                if result["action"] != "keep" and self.card is card:
+                    self.rewrite_board(result)
+                return
+            site = urlsplit(found["url"]).netloc.removeprefix("www.")
+            card["replies"] = [*card.get("replies", []), {"q": question, "a": found["a"], "more": found["more"], "site": site}][-3:]
+            log.info("질문에 답함 %.1f초: %s -> %s (%s)", time.monotonic() - started, question, found["a"], site)
+            record("답함", question, time.monotonic() - started)
+            await self.publish(card)
+            self.prove(card, found["url"], found["quote"])
+        except Exception:
+            log.exception("질문에 답하지 못함")
+
+    async def publish(self, card):
+        if self.card is card and card in self.history:
+            await self.send(self.view())
+
+    def prove(self, card, url, said):
+        """근거가 된 페이지를 열어 그 줄에 표시한 화면을 옆 칸에 붙인다."""
+        async def work():
+            exe = next((b for b in BROWSERS if Path(b).exists()), None)
+            jpg = await shoot(exe, open_address(url), said) if exe and said and self.card is card else None
+            if jpg:
+                key = self.media.keep("image/jpeg", jpg)
+                card["proof"], card["pages"] = key, {key: {"site": urlsplit(url).netloc.removeprefix("www."), "masks": [], "w": WIDTH, "h": HEIGHT}}
+                await self.publish(card)
+        for old in self.proofs:
+            old.cancel()  # 브라우저는 하나만 켠다
+        task = asyncio.ensure_future(work())
+        self.proofs.add(task)
+        task.add_done_callback(self.proofs.discard)
+
     # ---------- 화면 ----------
     def show(self, plan):
         if self.show_task:
             self.show_task.cancel()  # 주제가 또 바뀌면 이전 검색은 버린다
         self.shown_at = self.clock()
+        name = "".join(SOLID.findall(plan["title"])).lower()
+        past = next((c for c in self.history if "".join(SOLID.findall(c["title"])).lower() == name), None)
+        if past and plan["action"] != "search":  # 아까 얘기로 돌아왔다. 다시 찾지 않고 바로 띄운다
+            log.info("지나간 화면으로 돌아감: %s", past["title"])
+            asyncio.ensure_future(self.open_card(past))
+            self.card = past
+            self.rewrite_board(plan)
+            return
         self.show_task = asyncio.ensure_future(self._show(plan))
 
     async def _show(self, plan):
@@ -350,8 +517,12 @@ class App:
             card["videos"] = await self.media.videos(plan["video_query"], [plan["title"], plan["image_query_en"]])
             await publish()
 
+        # 글은 사진과 이름 확인을 기다리지 않고 바로 찾기 시작한다. 에이전트가 이미 설명을 보냈고 낡을 일이 없으면 찾지 않는다
+        early = asyncio.ensure_future(self.look_up(card, plan)) if not plan.get("made") or goes_stale(plan) else None
+        early_title = plan["title"]
+
         async def board():
-            await self.make_board(card, plan, publish)
+            await self.make_board(card, plan, publish, early if plan["title"] == early_title else None)
 
         try:
             found = await self.media.look_up(plan)
@@ -367,37 +538,71 @@ class App:
                 if isinstance(error, Exception):
                     log.error("자료 검색 중 오류: %r", error)
         finally:
+            if early:
+                early.cancel()  # 이름을 고쳤거나 없는 이름이거나 주제가 또 바뀌었다
             if not visible and self.card is card:
                 self.card = previous  # 아무것도 못 찾았으면 이전 화면을 유지한다
         if not visible:
             log.warning("자료를 찾지 못함: %s", plan["title"])
             record("자료 없음", plan["title"])
 
-    async def make_board(self, card, plan, publish):
+    async def make_board(self, card, plan, publish, early=None):
         started = time.monotonic()
-        if plan.get("made"):  # 에이전트는 판단할 때 설명까지 함께 보낸다. 모르는 대상이면 비어 있다
-            made = plan["made"]
-            card["summary"] = {"text": made["summary"], "sites": ["AI가 아는 내용 (검색 자료 아님)"]}
-            if made["items"]:
-                card.update(board={**made, "layout": plan["prefer"]}, prefer=plan["prefer"])
+        known = plan.get("made")  # 에이전트는 판단할 때 설명까지 함께 보낸다. 모르는 대상이면 비어 있다
+
+        async def show_known():
+            card["summary"] = {"text": known["summary"], "sites": ["AI가 아는 내용 (검색 자료 아님)"]}
+            if known["items"]:
+                card.update(board={**known, "layout": plan["prefer"]}, prefer=plan["prefer"])
             await publish()
-            return
-        sources, sites = "", []
-        if plan["prefer"] in ("facts", "compare"):  # 사양과 가격은 검색 요약문에 잘 안 나와서 페이지를 열어 표를 읽는다
-            sources, sites = await self.media.pages(card["title"], plan.get("search") or card["title"] + " 스펙 가격")
-        if not sources:
-            sources, sites = await self.media.texts(card["title"], *board_queries(plan))
-        if not sources:
-            sources, sites = await self.ask_wiki(card["title"]), ["ko.wikipedia.org"]
-        made = await self.brain.board(card["title"], plan.get("about", ""), plan["prefer"], sources) if sources and self.brain else None
+        if known and not goes_stale(plan):
+            return await show_known()
+        looking = early or asyncio.ensure_future(self.look_up(card, plan))
+        try:
+            done, _ = await asyncio.wait({looking}, timeout=6.5)  # 보통 2~3초
+            sources, sites, read = looking.result() if done else ("", [], [])
+            if not sources and (text := await self.ask_wiki(card["title"])):  # 검색 사이트가 막혔거나 느리다
+                sources, sites = text, ["ko.wikipedia.org"]
+            elif not sources:
+                sources, sites, read = await looking
+        finally:
+            looking.cancel()
+        async def draft(made):
+            """다 쓰기를 기다리지 않고 확인된 줄부터 띄운다."""
+            if made["summary"]:
+                card["summary"] = {"text": made["summary"], "sites": sites}
+            if made["items"] and plan["prefer"] in BOARD_HOW:
+                card.update(board={**made, "layout": plan["prefer"], "sites": sites, "room": 5 if plan["prefer"] in ("facts", "compare") else 4}, prefer=plan["prefer"])
+            if made["summary"] or made["items"]:
+                await publish()
+        try:
+            # 이미 설명판이 있으면 새것이 다 될 때까지 그대로 둔다. 읽는 중인 표가 줄어들었다 늘어나지 않게 한다
+            made = await self.brain.board(card["title"], plan.get("about", ""), plan["prefer"], sources, None if card["board"] else draft) if sources and self.brain else None
+        except (AgentError, ValueError) as e:  # 한도, 로그인, 깨진 답
+            log.warning("자료로 설명을 쓰지 못함: %s", e)
+            made = None
+        if known and not (made and (made["summary"] or made["items"])):
+            return await show_known()
         if not card["summary"] or made and made["summary"]:
             card["summary"] = {"text": made["summary"] if made else "", "sites": sites}  # 비어 있으면 화면이 위키백과 설명을 찾는다
         if made and made["items"] and plan["prefer"] in BOARD_HOW:
             card.update(board={**made, "layout": plan["prefer"], "sites": sites}, prefer=plan["prefer"])
         elif made:
             card["chips"] = made["items"]  # 사진과 영상에는 설명 밑에 짧은 정보만 붙인다
+        if made and card["board"] and (basis := best_basis(made, read)):  # 사진과 영상 화면에는 원문을 붙이지 않는다. 브라우저를 띄우는 일이 이 앱에서 가장 무겁다
+            self.prove(card, *basis)
+        card["_read"] = read
         log.info("설명 %.1f초: %s%s", time.monotonic() - started, card["title"], " (설명판)" if card["board"] else "")
         await publish()
+
+    async def look_up(self, card, plan):
+        """설명의 근거로 쓸 글. (자료, 출처 사이트들, 문서별 [{url, text}])"""
+        sources, sites, read = "", [], []
+        if plan["prefer"] in ("facts", "compare"):  # 사양과 가격은 검색 요약문에 잘 안 나와서 페이지를 열어 표를 읽는다
+            sources, sites, read = await self.media.pages(card["title"], newest(plan.get("search") or card["title"] + " 스펙 가격"))
+        if not sources:
+            sources, sites, read = await self.media.texts(card["title"], *board_queries(plan))
+        return sources, sites, read
 
     def rewrite_board(self, plan):
         """주제는 그대로인데 "그게 정확히 뭐야?"처럼 궁금한 것이 드러나면 설명판만 다시 쓴다."""
@@ -425,6 +630,7 @@ class App:
 
     def view(self):
         shown = self.card if self.card in self.history else (self.history[-1] if self.history else None)
+        shown = shown and {k: v for k, v in shown.items() if k[0] != "_"}
         return {"type": "card", "card": shown, "history": [{"id": c["id"], "title": c["title"]} for c in self.history]}
 
     def save_settings(self, ai=None):
@@ -527,10 +733,7 @@ class App:
         elif kind == "history":
             card = next((c for c in self.history if c["id"] == m["id"]), None)
             if card:
-                if self.show_task:
-                    self.show_task.cancel()
-                self.card, self.shown_at = card, self.clock()
-                await self.send(self.view())
+                await self.open_card(card)
         elif kind == "source" and m["source"] in self.captures:
             capture = self.captures[m["source"]]
             if "enabled" in m:

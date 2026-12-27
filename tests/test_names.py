@@ -24,6 +24,18 @@ kept = drop_invented(made(), "기준금리는 3.5% 이다")
 assert [i["name"] for i in kept["items"]] == ["a", "c"] and kept["summary"] == ""  # 자료에 없는 9.9와 2024는 빠진다
 assert drop_invented(made(), "숫자 없는 자료")["items"] == []
 print("지어낸 숫자 거르기 테스트 통과")
+from brain import keep_heard_models
+fix = lambda title, *said: keep_heard_models({"title": title, "image_query": title, "search": title + " 스펙 가격"}, list(said))
+assert fix("RTX 5070 Ti vs RX 7900 XT", "RTX 5070 Ti저 9070 XT 중에 뭐")["search"] == "RTX 5070 Ti vs 9070 XT 스펙 가격"
+assert keep_heard_models({"title": "RX 7900 XT", "about": "9070 XT 고민"}, ["9070 XT 어때"])["title"] == "9070 XT"  # 설명에는 맞게 적었다
+assert fix("RTX 4070 Ti Super", "이번에 9070 XT로 가려고")["title"] == "9070 XT"
+assert fix("RTX 4090", "라거온 9070 그래픽카드 가격")["title"] == "9070"
+assert fix("RTX 5070 Ti", "오공칠공 티아이 어때")["title"] == "RTX 5070 Ti"  # 숫자를 말로 풀어 들었다
+assert fix("RTX 4090", "사공구공 예산 3000 이면 되나, 1500원 2026년")["title"] == "RTX 4090"  # 모델 번호가 아닌 숫자
+assert fix("RTX 4090", "9070이랑 5080 말고")["title"] == "RTX 4090"  # 어느 것인지 모른다
+assert fix("RTX 5090", "RTX 5090", "4K 되나 1440 해상도")["title"] == "RTX 5090"  # 앞에서 말한 번호
+assert fix("9800X3D", "7800X3D 쓰는데", "9800X3D 어때")["title"] == "9800X3D"
+print("들은 모델 번호 지키기 테스트 통과")
 
 from app import is_central, same_topic
 assert same_topic("카파도키아 열기구", "카파도키아 열기구 가격") and same_topic("밴쿠버", "벤쿠버") and same_topic("좀비 디펜스 2", "얼티밋 좀비 디펜스 2")
@@ -34,6 +46,12 @@ assert is_central(lamb, "양고기 냄새 나잖아", (lamb, 95), 100)  # 이어
 assert not is_central(lamb, "양고기 냄새 나잖아", (lamb, 60), 100)  # 너무 오래된 언급
 assert not is_central(duo, "듀오링고 깔았어", (lamb, 95), 100)  # 다른 화제
 assert is_central(duo, "듀오링고가 뭐야", None, 100)  # 물어봄
+from brain import unfinished_board
+assert unfinished_board('{"summary": "쓰는 중') is None  # 끝까지 적힌 것만 띄운다
+part = unfinished_board('{"summary": "접는 \\"폰\\"", "items": [{"name": "가격", "text": "329만원"}, {"name": "출시')
+assert part == {"summary": '접는 "폰"', "items": [{"name": "가격", "text": "329만원"}]}, part
+wage = {"title": "최저임금", "kind": "common"}
+assert is_central(wage, "내년 최저임금 얼마로 정해졌대", None, 100) and not is_central(wage, "최저임금 받고 일해", None, 100)  # 값을 물으면 한마디여도 띄운다
 assert is_central({"title": "아이폰 17 vs 갤럭시 S25"}, "카메라는", ({"title": "아이폰 vs 갤럭시"}, 95), 100)
 assert not is_central({"title": "라면 vs 우동"}, "우동", ({"title": "아이폰 vs 갤럭시"}, 95), 100)
 from app import is_vague
@@ -50,10 +68,57 @@ assert lookalikes("아이폰 17 프로 vs 아이폰 17 프로 맥스", source) =
 print("비슷한 이름의 다른 모델 테스트 통과")
 
 from app import App
-a = App.__new__(App); a.clock = lambda: 1.0; a.lines, a.unseen, a.fresh, a.wake = [], 0, [], type("W", (), {"set": lambda s: None})()
+a = App.__new__(App); a.clock = lambda: 1.0; a.lines, a.unseen, a.fresh, a.history, a.card, a.paused, a.wake = [], 0, [], [], None, False, type("W", (), {"set": lambda s: None})()
 a.hear("상대", "이거 잡아"); a.unseen = 0; a.fresh.clear()  # 여기까지 판단했다
 a.hear("나", "응"); new = a.hear("상대", "이거 자바 버전 바꿔줘", again=True)
 assert new == "버전 바꿔줘" and [l[1:] for l in a.lines] == [("나", "응", 0), ("상대", "이거 자바 버전 바꿔줘", 5)] and a.unseen == 2
 a.hear("상대", "이거 자바 버전 바꿔줘 빨리", again=True)
 assert a.unseen == 2 and a.lines[-1][3] == 5 and a.fresh == ["응", "버전 바꿔줘", "빨리"]
 print("앞줄 바꾸기 테스트 통과")
+
+from app import best_basis, screen_order
+from brain import checked_reply
+shown = ["초롱아귀", "하코네 온천", "갤럭시 워치 울트라"]
+for text, want in [
+    ("아까 그거 다시 보여줘", ("back", 1)), ("이전 화면으로 돌아가자", ("back", 1)), ("초롱아귀 다시 띄워줘", ("back", 0)), ("아 아까 하코네 온천 사진 좀 다시 보여줘", ("back", 1)),
+    ("사진으로 보여줘", ("view", "photo")), ("영상 좀 틀어줘", ("view", "video")), ("갤럭시 워치 울트라 지도로 보여줘", ("view", "map")), ("설명으로 다시 바꿔줘", ("view", "board")),
+    # 화면에 없던 것을 찾거나 그냥 하는 얘기는 AI가 판단한다
+    ("아까 말한 김밥 사진 보여줘", None), ("제주도 지도 보여줘", None), ("걔가 나한테 사진 보여줬는데", None), ("오후로 바꿔줘", None), ("야 이거 봐봐 진짜 웃겨", None), ("비행기 표 오후로 바꿔줘", None), ("노래 좀 틀어줘", None), ("창문 좀 열어줘", None),
+]:
+    assert screen_order(text, shown, 2) == want, (text, screen_order(text, shown, 2))
+assert screen_order("아까 그거 다시 보여줘", [], None) is None and screen_order("아까 그거 보여줘", ["김밥"], 0) is None
+
+pages = [{"url": "https://a.com", "text": "렘넌트 2는 최대 3명까지 협동 플레이"}, {"url": "https://b.com", "text": "가격 54,000원 / 출시 2023년 7월 25일"}]
+good = {"source": 1, "quote": "최대 3명까지 협동", "answer": "최대 3명", "more": "4명은 안 됨"}
+assert checked_reply(good, pages) == {"a": "최대 3명", "more": "", "quote": "최대 3명까지 협동", "url": "https://a.com"}  # 자료에 없는 숫자가 든 덧붙임은 뺀다
+assert checked_reply({**good, "answer": "최대 4명"}, pages) is None and checked_reply({**good, "quote": "네 명까지 됩니다"}, pages) is None
+assert checked_reply({**good, "source": 0}, pages) is None and checked_reply({**good, "answer": ""}, pages) is None
+assert best_basis({"items": [{"name": "가격", "text": "54,000원"}, {"name": "출시", "text": "2023년 7월 25일"}, {"name": "인원", "text": "3명"}]}, pages) == ("https://b.com", "출시 2023년 7월 25일")
+assert best_basis({"items": [{"name": "특징", "text": "총 쏘는 게임"}]}, pages) is None
+print("화면 조작과 답 확인 테스트 통과")
+from brain import lookalikes
+assert lookalikes("갤럭시 워치 울트라", "갤럭시 워치 울트라2 사양, 갤럭시 워치 울트라 3 소식") == ["갤럭시 워치 울트라2", "갤럭시 워치 울트라 3"]
+assert lookalikes("갤럭시 워치 울트라", "갤럭시 워치 울트라 2025년 7월, 갤럭시 워치 울트라 2대, 갤럭시 워치 울트라 5점") == []
+print("숫자가 붙은 다른 모델 테스트 통과")
+import time
+from app import board_queries, same_topic
+from brain import newest
+from media import has_model, is_old, is_rumor, selling
+sold = lambda *b: [{"body": x, "href": "https://prod.danawa.com/info/?pcode=1"} for x in b]
+assert selling(sold("A 2,908,970원 무료배송 최저가 구매하기", "해외구매 1,900,000원 B 2,670,000원 2,500원 최저가 구매하기")) == "판매가 | 2,670,000~2,908,970원 (다나와)"
+assert selling(sold("A 2,908,970원 최저가", "케이블 12,000원 최저가")) == "" and selling([]) == "" and selling(sold("KT 번호이동 392,400원부터")) == ""
+assert has_model("RTX 5070 Ti", "MSI 지포스 RTX 5070 Ti 벤투스") and not has_model("RTX 5070 Ti", "RTX 5070 구매 가이드, 4070 Ti급")
+assert has_model("라이젠 9800X3D", "AMD 라이젠7-6세대 9800X3D") and has_model("에어팟 프로 3", "에어팟프로3 후기") and not has_model("에어팟 프로 3", "에어팟 프로 2")
+part = lambda title, search, said: keep_heard_models({"title": title, "search": search, "wiki": title}, [said])["title"]
+assert part("아바타: 물의 길", "아바타 3 개봉일", "아바타 3 봤어?") == "아바타 3"
+assert part("듄: 파트 3", "듄 파트 3 개봉일", "듄 3 예매했어?") == "듄: 파트 3" and part("아바타: 물의 길", "아바타 3 개봉일", "아바타 봤어?") == "아바타: 물의 길"
+assert is_rumor({"title": "아이폰 폴드 루머 총정리", "body": ""}) and is_rumor({"title": "", "body": "9월에 공개될 것으로"}) and not is_rumor({"title": "iPhone Duo - Apple (KR)", "body": "Apple은 오늘 iPhone Duo를 공개했다"})
+year = time.strftime("%Y")
+assert newest("넷플릭스 요금제") == f"넷플릭스 요금제 {year}" and newest("2019년 최저임금") == "2019년 최저임금" and newest("초롱아귀 불 이유") == "초롱아귀 불 이유"
+assert is_old({"body": "Sep 3, 2020 · 출시 예정"}) and not is_old({"body": time.strftime("%b %d, %Y") + " · 새 글"}) and not is_old({"body": "날짜 없는 글"})
+assert not same_topic("호카 본디", "아식스 젤카야노 vs 호카 본디") and same_topic("호카 본디", "호카 본디 가격")
+from brain import unfinished_board
+assert lookalikes("", "text") == [] and lookalikes("RTX 5070 vs ", "text") == []
+u = unfinished_board('{"summary":"비교","a":"A","b":"B","items":[{"name":"표기","a":"{중괄호}","b":"값"},{"name":"정상","a":"1","b":"2"}]}')
+assert u and u["a"] == "A" and u["b"] == "B" and len(u["items"]) == 1 and u["items"][0]["name"] == "정상", u
+print("최신 자료 고르기 테스트 통과")

@@ -15,7 +15,7 @@ flowchart TD
     C --> D{"판단 AI<br/>(하나를 고름)"}
     D --> L["로컬 AI<br/>Gemma 4 12B"]
     D --> R["AI 에이전트<br/>Claude Code · 코덱스 · 안티그래비티"]
-    L --> E["사진 · 영상 · 글 검색"]
+    L --> E["사진 · 영상 · 글 검색<br/>질문 답변 · 근거 페이지 캡처"]
     R --> E
     E --> G["통화 사이드킥 창"]
     G --> H["통화 프로그램에서 화면 공유"]
@@ -29,7 +29,15 @@ flowchart TD
 | 필요한 것 | VRAM 12GB 이상 NVIDIA 그래픽카드, 모델 9.5GB | 그 프로그램 설치와 로그인, 모델 2.4GB |
 | 대화 글 | PC 밖으로 나가지 않음 | 그 AI의 회사로 전송됨 |
 | 물어보는 때 | 말이 나올 때마다 | 말이 모였을 때, "그게 뭐야?"라고 물을 때 |
-| 설명의 근거 | 검색 결과 요약 | AI가 아는 내용 (최근 소식은 약함) |
+| 설명의 근거 | 검색 결과 요약 | 가격·사양처럼 바뀌는 것과 AI가 모르는 것은 검색 결과 요약, 뜻과 원리는 AI가 아는 내용 |
+
+**AI 에이전트를 고르면 어떻게 돌아가나요?** 똑같이 `start.bat`을 켭니다. 처음 켜면 화면에 쓸 수 있는 AI가 버튼으로 나오고, 하나를 누르면 다음부터는 묻지 않습니다. 음성은 이 PC가 글자로 바꾸고, 앱이 이미 설치된 Claude Code·코덱스·안티그래비티를 창 없이 불러 그 글로 주제만 물어봅니다. 그 프로그램을 켜 두거나 스킬을 쓸 필요는 없고, 로그인만 되어 있으면 됩니다.
+
+| 고르는 이름 | 모델 | 노력 수준 | 26문제 채점 (`check_models.py`) |
+|---|---|---|---|
+| Claude Code (Sonnet) | Sonnet | low | 26개 정답, 평균 2.4초 |
+| 안티그래비티 | Gemini Helium | low | 재지 않음 |
+| 코덱스 | 코덱스의 기본 모델 | low | 재지 않음 |
 
 로컬 AI는 토큰이 공짜라 자주, 길게 묻습니다. 에이전트는 토큰을 아끼도록 다르게 동작합니다.
 
@@ -58,6 +66,8 @@ flowchart TD
 - **생각은 끌 수 없습니다**: Claude Code가 Haiku 5.5의 생각 끄기를 지원하지 않습니다. 생각을 끌 수 있는 Haiku 4.5는 쓰기가 5만 토큰으로 줄지만 요금은 5배쯤이고, 같은 구간에서 하나도 못 맞혔습니다.
 
 > [!NOTE]
+> 위 표는 Haiku를 노력 수준을 정하지 않고 쓰던 때 잰 것입니다. 지금은 바뀌는 값이 있는 주제를 띄울 때와 화면 주제에 대한 질문에 답할 때 한 번씩 더 묻습니다.
+>
 > 코덱스와 안티그래비티는 불러서 로그인·한도 오류를 알아듣는 것까지만 확인했습니다. 실제 답으로 화면을 띄우는 시험은 아직 하지 않았습니다.
 
 ## 무엇이 나오나
@@ -73,6 +83,11 @@ flowchart TD
 | 위치, 가는 길 | 지도 |
 
 제목 밑에는 쉬운 설명이 한두 문장 붙고, 사진과 영상에는 "출시 2011년"처럼 짧은 정보도 붙습니다. 사양표와 비교표는 검색에 나온 페이지를 직접 열어 읽고 만들며, 읽은 글에 없는 숫자는 뺍니다.
+
+- **대화에서 나온 질문에 답합니다** (로컬 AI). "그거 몇 명까지 들어가?"처럼 화면의 주제에 대해 물으면 자료를 찾아 화면 위쪽에 한 줄로 답하고, 근거 문장과 사이트를 함께 보여 줍니다. 자료에서 못 찾으면 답하지 않습니다.
+- **근거를 눈으로 보여 줍니다.** 사양표와 비교표, 질문의 답 옆에 원래 페이지의 화면을 그 줄에 표시해서 붙입니다. PC의 엣지나 크롬을 창 없이 잠깐 켜서 찍으며, 로그인 정보는 쓰지 않습니다.
+- **오래된 자료를 거릅니다.** 가격·금리·환율·기록은 올해 자료부터 찾고 언제 값인지 적습니다. 이미 나온 제품이면 나오기 전에 쓴 예상 글은 쓰지 않습니다. 기기의 판매가는 다나와에 적힌 값입니다.
+- **말로 화면을 바꿀 수 있습니다.** "아까 그거 다시 보여줘", "사진으로 보여줘", "영상으로 보여줘".
 
 ## 언제 화면이 바뀌나 (로컬 AI)
 
@@ -135,7 +150,7 @@ https://github.com/kyech2103/call-sidekick 를 내 PC에 설치해 줘. README�
 5. AI 에이전트라면 그 프로그램이 설치되고 로그인돼 있는지 확인합니다. 로그인은 사용자가 직접 합니다.
 6. `start.bat`을 새 창으로 켭니다. 처음에는 음성 인식 모델을 받느라 몇 분 걸립니다. 실행 창에 "준비 끝"이 나오고 "통화 사이드킥" 창이 뜨면 성공입니다.
 7. AI 에이전트는 사용자가 창의 **설정**에서 직접 고르게 합니다.
-8. **실시간 음성 총무 스킬**도 쓸 경우 `cmd /c ".\install-skill.bat < nul"`을 실행해 가상환경·`repo.txt`·스킬 교차점을 연결합니다. 선택적으로 `ego-browser` 설치 여부를 알리고, Antigravity에서 새 대화를 열어 **`Gemini Helium (Low~Medium)`**을 고른 뒤 `/call-sidekick`으로 실행하도록 안내합니다.
+8. **실시간 음성 총무 스킬**도 쓸 경우 `cmd /c ".\install-skill.bat < nul"`을 실행해 가상환경·`repo.txt`·스킬 교차점을 연결합니다. 선택적으로 `ego-browser` 설치 여부를 알리고, Antigravity에서 새 대화를 열어 **`Gemini Helium (Medium)`**을 고른 뒤 `/call-sidekick`으로 실행하도록 안내합니다.
 9. 통화하는 사람들에게 이 프로그램을 쓴다고 미리 알리라고 안내합니다.
 
 </details>
@@ -199,6 +214,7 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 | `brain.py` | 로컬 AI로 주제 판단, 검색어와 설명 작성 | llama.cpp, Gemma 4 12B |
 | `agent.py` | 에이전트에게 토큰을 아껴 묻기 | Claude Code, 코덱스, 안티그래비티 |
 | `media.py` | 사진, 영상, 글 검색 | ddgs, yt-dlp, Openverse |
+| `proof.py` | 근거가 된 페이지를 열어 그 줄을 찍기 | 엣지 또는 크롬 |
 | `app.py` | 전체 연결, 화면을 바꿀지 결정 | aiohttp |
 | `update.py` | 새 버전 확인과 받기 | git |
 | `web/index.html` | 화면 | |
@@ -206,7 +222,7 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 | `words.txt` | 자주 쓰는 은어와 줄임말 | |
 | `install_local_ai.py` | 로컬 AI에 필요한 것 받기 | |
 | `install-skill.bat` / `install_skill.py` | 총무 스킬 가상환경·`repo.txt`·교차점 자동 연결 | |
-| `skills/call-sidekick/` | 실시간 음성 총무 스킬 (`SKILL.md`, `voice_feed.py`, `sidekick.py`, `recipes/`) | |
+| `skills/call-sidekick/` | 실시간 음성 총무 스킬 (`SKILL.md`, `voice_feed.py`, `sidekick.py`, `stage.py`, `live.py`, `live.mjs`, `references/`, `recipes/`) | |
 
 ### 정확도
 
@@ -241,8 +257,13 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 - `test_bat.py`: 배치 파일에 한글이 없는지. 있으면 가끔 설치가 실패함
 - `test_agent.py`: 에이전트의 답 읽기와 토큰 아끼는 규칙
 - `test_call_sidekick.py`: Call Sidekick 런타임(보안/Bearer 토큰/CSRF, 유휴 워치독, 5분류 게이트/쿨다운/협업·소유자 모드, 바이템포럴 RAM 원장, `gen_id` 409 폐기, `browser_lease`, SSE 브리핑 카드, `sidekick.py` CLI)
+- `check_gate.py [--unseen] [-v] [--agent claude-haiku]`: 1단 게이트가 요청·잡담·취소를 얼마나 잘 가리는지 실제 로컬 Gemma로 채점 (토큰 0원, 1분)
 - `check_agent.py`: 에이전트 방식의 질문 횟수와 토큰 측정 (기본은 로컬 AI가 대역이라 한도를 쓰지 않음)
-- `check_topics.py 1`~`4`: 대본 대화로 주제 판단 채점. 3은 20대 친구들의 대화, 4는 은어를 잘못 받아 적은 글
+- `check_models.py claude-sonnet:sonnet:low ...`: 저사양 모드에서 쓸 모델과 노력 수준 견주기 (구독 한도를 씀)
+- `check_topics.py 1`~`6`: 대본 대화로 주제 판단 채점. 3은 20대 친구들의 대화, 4는 은어를 잘못 받아 적은 글, 5와 6은 프롬프트를 고칠 때 보지 않은 대화
+- `check_ask.py [--unseen]`: 화면 주제에 대한 질문만 골라내는지 채점 (검색하지 않음)
+- `check_reply.py [--unseen] [--proof 폴더]`: 질문에 맞게 답하는지, 잡담에는 가만히 있는지 채점
+- `check_fresh.py ["할 말" ...]`: 값이 바뀌는 주제에서 최신 자료를 가져오는지 사람이 읽어 확인. 진짜 검색을 쓰는 시험을 잇달아 돌리면 야후가 15분쯤 이 PC를 막는다. 막힌 동안 앱은 위키백과로 설명을 만든다
 - `bench.py local|stand-in|claude-haiku 글폴더 -v [녹음 시작 끝]`: 위 표의 채점. 정답은 `gold.py`. `claude-haiku`는 구독 한도를 씁니다
 - `check_look.py 저장할폴더`: 주제별 사진을 한 장에 모아 눈으로 확인
 - `show_screens.py`: AI 없이 화면 종류별 모습만 확인
@@ -253,16 +274,38 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 
 ## 에이전트 스킬: 범용 실시간 음성 작업 비서 (`call-sidekick` v2)
 
+기본 앱(`start.bat`)과 비서(`/call-sidekick`)는 따로 켜는 기능입니다. 기본 앱은 듣고 찾아서 **보여 주기만** 하고, 비서는 부탁받은 일을 **대신 합니다**. 비서를 켜면 기본 앱의 화면도 함께 나오므로 둘을 같이 켤 필요는 없습니다.
+
 단순 자료화면 대신, 통화 참여자 전원(나+친구들)의 음성을 들으며 **쇼핑·PC 부품·게임·여행·일정·회의 등 어떤 도메인이든 능동적으로 조사·비교·계산·브라우저 조작을 병렬 수행하고 SSE 브리핑 보드와 브라우저로 공유**해야 할 때 AI 에이전트(안티그래비티 등) 스킬로 따로 켤 수 있습니다.
 
-- **위치:** `skills/call-sidekick/` (`SKILL.md`, `scripts/voice_feed.py`, `scripts/sidekick.py`, 선택적 플러그인 `recipes/naver_map.mjs`)
+- **위치:** `skills/call-sidekick/` (`SKILL.md`, `references/setup.md`, `scripts/voice_feed.py`, `scripts/sidekick.py`, `scripts/stage.py`, `scripts/live.py`, `scripts/live.mjs`, 선택적 플러그인 `recipes/naver_map.mjs`)
+
+```mermaid
+flowchart TD
+    V["통화 음성 (나 + 상대)<br/>Cohere 2.0 + 1단 게이트"] --> D["voice_feed.py 데몬<br/>자동 카드 · 조건 반영"]
+    D -->|"wait / brief"| W["병렬 워커 (최대 3개)<br/>ego-browser · 검색 · 계산"]
+    W -->|"card update"| D
+    W -. "실시간 화면" .-> L["live.mjs<br/>로그인·개인정보 자동 가림"]
+    L --> S["공유 화면 (stage.py)<br/>자료화면 + 실시간 작업 + 근거 페이지"]
+    D --> S
+    D --> B["내부 작업 보드 (비공유)<br/>전사 · 조건 · 카드 기록"]
+```
 - **쓰는 법:** 기본 `통화 사이드킥`을 닫은 뒤, 에이전트 스킬 폴더(예: `%USERPROFILE%\.gemini\config\skills\call-sidekick`)에 연결하거나 복사하고 에이전트에서 *"통화 대행 시작해 줘"* 또는 `/call-sidekick`처럼 명시적으로 호출합니다.
 - **동작:**
+  - **공유 화면이 주 화면입니다.** 기본 앱과 똑같이 지금 얘기하는 것의 사진·영상·지도·비교표를 바로 띄웁니다(로컬 게이트일 때, 모델 하나를 함께 씁니다). 비서의 답은 옆 칸에 한 줄로 나오고, 누르거나 "숙소 비교 크게 띄워줘"라고 말하면 크게 펼쳐집니다.
+  - **비서가 웹에서 일하는 화면이 실시간으로 나옵니다.** 지도에서 길을 찾든 숙소 가격을 비교하든, 비서가 `ego-browser`에서 여는 사이트·검색·클릭이 공유 화면 한가운데에 그대로 보입니다. 두 가지 일을 함께 하면 나머지는 옆 칸에 작게 나오고 누르면 커집니다. 끝나면 답 옆에 실제로 열어 본 페이지가 남습니다.
+  - 로그인·주문서·결제·메일 화면과, 이름·연락처가 적힌 입력란이 있는 화면은 보내지 않습니다. 화면 속 이메일·휴대전화 번호와 "최근 검색"·"최근 본" 칸은 덮습니다. 모든 개인정보를 알아보는 것은 아니니, 필요하면 `작업 화면 끄기` 버튼이나 "작업 화면 꺼줘"라는 말로 끄세요.
+  - 조건·전사·취소 같은 내부 기록은 공유하지 않는 별도 창(`작업 기록` 버튼, `sidekick.py hud --board`)에만 나옵니다.
+  - 게이트가 직전 대화를 함께 읽고 요청·수정·취소를 가려, 요청이면 `a1`, `a2` 카드를 스스로 만듭니다. 잡담에는 에이전트를 깨우지 않습니다.
+  - 에이전트는 `sidekick.py wait`로 기다리다가 새 카드가 나오면 워커에게 `sidekick.py brief <카드 id>`만 넘깁니다. 할 일·통화 맥락·조건·안전 규칙은 `brief`가 출력합니다.
+  - 작업 중에 조건이 바뀌면 일하던 워커가 다음 연락(`card check`·`card update`) 때 받아 반영합니다. 끝난 카드는 앞 결과를 이어받아 다시 열리고, 소식이 끊긴 워커는 에이전트에 알립니다.
+  - "예약해 줘"는 페이지·금액·취소 규정을 준비하는 카드가 됩니다. 멈추라는 말이 없으면 카드를 취소하지 않습니다.
+  - 게이트 모델이 멈추면 규칙 기반 판단으로 자동 전환합니다. 사양별 설정과 문제 해결은 `references/setup.md`에 있습니다.
 - **사양별 3단계 게이트 (`--gate auto|local|agent|heuristic`):**
   - **고사양 PC (`local`, 12~16GB VRAM):** `audio.py` + `stt.py`(Cohere Transcribe 2.0)와 로컬 **Gemma 4 12B**(`llama-server`)를 1단 게이트로 써서 게이트 토큰 0원으로 `IGNORE` / `REMEMBER`(자동 기록) / `UPDATE_RUNNING` / `WAKE_AGENT` / `CANCEL` 5분류 수행.
   - **저사양 PC · 노트북 (`agent`, VRAM 0GB):** 로컬 모델이 없으면 CPU Cohere 2.0 `Q4_K_M`(1.34GB RAM, 코어 절반 최대 4스레드; `CALL_SIDEKICK_STT_CPU=1` 강제 가능)과 `agent.py` + `Saver` 프리필터로 **`antigravity` (Gemini Helium Low, 영구 `stream-json` 캐시 세션)** → `claude-haiku` → `codex` 순으로 자동 연결(단일 구독만으로 동작, 한도·로그인 오류 시 30초간 화행 휴리스틱 폴백). `--gate-agent`로 직접 지정 가능.
   - **초경량 (`heuristic`, VRAM 0GB · 게이트 0토큰):** 도메인 무관 화행 규칙 + HUD `[지금 처리]` 버튼만으로 동작.
-- **2단계 총무 본체 권장 모델 · 노력 수준 (연속 실시간 음성 트래킹 기준):** **Antigravity** 메인은 실시간 응답·장시간 쿼터 절약을 위해 **`Gemini Helium (Low~Medium)`** 권장(초장시간 극절약 시 `Hydrogen (Low)`; `High`·`XHigh`·`Neon`·`Carbon`·`Orchestrator`는 메인 지연·누적 쿼터 부담으로 비권장). 무거운 조사·브라우저 조작만 서브에이전트에 `flash` / `inherit` / 예외 시 `pro`로 단발 분리합니다. **Claude Code**는 `Haiku (Low~Medium)`·`Sonnet (Low)`, **Codex**는 경량 모델 `(Low~Medium)` 권장.
+- **2단계 총무 본체(일하는 AI) 모델 · 노력 수준:** **Claude Code** `Sonnet (Low)`, **Antigravity** `Gemini Helium (Medium)`, **Codex** 가벼운 모델 `(Medium)`. 워커도 메인과 같은 모델을 씁니다. `High` 이상이나 `Orchestrator`는 말이 들어올 때마다 느려지고 한도를 빨리 써서 권하지 않습니다. 듣는 AI(1단 게이트)는 코드에 정해져 있습니다: `Claude Haiku (Medium)` · `Gemini Helium (Low)` · 코덱스 기본 모델 `(Low)`.
   - 메인은 얇은 오케스트레이터로 귀를 열어 둔 채 `self` 서브에이전트를 병렬 실행하며, 카드별 `gen_id`(구결과 409 폐기)와 1슬롯 `browser_lease` 락으로 동시성 충돌을 막습니다.
   - 상태는 디스크 저장 없이 순수 RAM 바이템포럴 원장에만 유지하고(SQLite 3.45.3 WAL-Reset 버그 회피), 범용 브리핑 카드(`summary`/`table`/`calc`/`checklist`/`links`)를 **SSE HUD(`sidekick.py hud`)**에 실시간 표시합니다.
 - **보안 및 자원 보호:** 랜덤 루프백 포트 + `Bearer` 토큰 + `Host`/`Origin`/`Sec-Fetch-Site`/`X-Call-Sidekick` CSRF 가드로 외부 웹 SSRF/DNS 리바인딩을 차단하며, 실제 활동이 30분 동안 없으면 마이크와 VRAM을 비우고 자동 종료합니다(`--idle-timeout`). 기본값은 다화자 전원 협업 허용(공개방용 `--owner-only-control` 옵션 지원), 결제·예약 확정·삭제 등 불가역 행동은 화자 불문 절대 금지입니다.

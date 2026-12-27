@@ -22,4 +22,17 @@ assert s.verdict(200, 20, False, True, 121) == "skip" and s.verdict(200, 20, Fal
 assert s.verdict(12, 1, True, True, 130) == "ask"  # "그게 뭐야?"
 assert AgentBrain("claude-haiku").spare is None and hasattr(AgentBrain, "prewarm")
 assert AGENTS["antigravity"][2] == "gemini-helium-low" and AgentBrain("antigravity")._agy_proc is None
+# 가격처럼 바뀌는 것과 AI가 모르는 것은 외운 내용 대신 검색 자료로 설명한다
+from app import FACT, goes_stale
+from brain import checked_board
+plan = lambda show, title, summary="설명": to_plan({"title": title, "ko": title, "show": show, "summary": summary})
+assert goes_stale(plan("facts", "RTX 5070 Ti")) and goes_stale(plan("explain", "최저임금")) and goes_stale(plan("video", "새로 나온 게임", ""))
+assert not goes_stale(plan("steps", "보이스피싱")) and not goes_stale(plan("image", "카파도키아 열기구"))
+# 화면 주제에 대한 질문은 유지하라는 답에 함께 온다
+assert to_plan({"keep": 1, "ask": "렘넌트 2는 몇 명이 하나요?"})["ask"] and not to_plan({"keep": 1})["ask"]
+assert FACT.search("그거 얼마래") and FACT.search("몇 명이서 해") and not FACT.search("얼마나 웃기던지") and not FACT.search("아 배고프다")
+row = lambda name, text: {"name": name, "text": text}
+made = checked_board({"summary": "", "items": [row("현재 환율", "100엔당 824원"), row("환율", "820원 (2026년 12월)"), row("가격", "자료에 가격 없음"), row("뜻", "돈을 바꾸는 비율")]}, "엔화 환율", "explain", "100엔 824원 820원 2026년 12월")
+assert [i["text"] for i in made["items"]] == ["100엔당 824원 (날짜 미확인)", "820원 (2026년 12월)", "돈을 바꾸는 비율"], made
+assert all(a[3] == "low" for a in (AGENTS["claude-sonnet"], AGENTS["codex"]))
 print("에이전트 연결부 테스트 통과")

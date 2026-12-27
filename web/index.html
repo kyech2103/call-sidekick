@@ -37,12 +37,42 @@
   #board ol.facts { justify-content:stretch } #board ol.facts li { flex:1; align-items:center; border-top:1px solid var(--line) } #board ol.facts li:first-child { border:0 }
   #chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px } #chips:empty { display:none }
   #chips span { font-size:clamp(15px,1.7vw,26px); padding:.2em .7em; border-radius:8px; background:var(--panel) } #chips b { color:var(--accent); margin-right:.5em }
+  /* 통화에서 물어본 것의 답 */
+  #reply:not([hidden]) { display:flex; flex-wrap:wrap; align-items:baseline; gap:.1em .8em; margin-top:12px; padding:.45em .8em; border-radius:10px; width:fit-content; max-width:100%; background:var(--accent); color:var(--bg); font-size:clamp(20px,2.3vw,36px); word-break:keep-all }
+  #reply small { font-size:.62em; font-weight:600; flex-basis:100%; opacity:.8 } #reply span { font-size:.62em; opacity:.85 }
   #board ol.steps li:not(:last-child)::after { content:""; position:absolute; left:calc(.8em - 1px); top:1.8em; width:2px; height:calc(100% - .7em); background:var(--line) }
   #board table { width:100%; border-collapse:collapse; line-height:1.28; word-break:keep-all }
   #board td, #board th { padding:8px 12px 8px 0; border-top:1px solid var(--line); vertical-align:middle } #board thead th { border:0; color:var(--text); font-size:1.12em }
   #board tbody th { width:22% }
   #map { position:absolute; inset:0; width:100%; height:100%; border:0 }
   #empty { place-self:center; text-align:center; color:var(--dim); font-size:clamp(20px,2.2vw,30px); line-height:1.6; word-break:keep-all }
+
+  /* 비서 모드에서만 나오는 옆 칸: 끝난 답 한 줄씩. 누르면 큰 화면에 펼친다 */
+  #aside { display:none }
+  #empty .pick { display:flex; flex-direction:column; gap:10px; width:min(560px,86vw); margin:22px auto 0 } #empty .pick button { height:auto; padding:14px 18px; font-size:19px; color:var(--text) }
+  #empty small { display:block; max-width:600px; margin:20px auto 0; font-size:16px; line-height:1.6 } #empty b { color:var(--text) }
+  body.aided { grid-template-columns:minmax(0,1fr) clamp(210px,21vw,340px) } .aided header, .aided #stage, .aided #empty { grid-column:1 } .aided #stage, .aided #empty { grid-row:2 } .aided footer { grid-column:1 / 3; grid-row:3 }
+  .aided #aside { display:flex; flex-direction:column; gap:10px; grid-column:2; grid-row:1 / 3; overflow:hidden }
+  #aside button { height:auto; white-space:normal; text-align:left; padding:12px 14px; word-break:keep-all; line-height:1.35; font-size:clamp(16px,1.45vw,23px) }
+  #aside small { display:block; margin-bottom:4px; color:var(--accent); font-size:.76em } #aside button.checking { opacity:.75 }
+  #aside button.peek { padding:0; overflow:hidden; flex:none } #aside button.peek .screen { border-radius:0 } #aside button.peek small { margin:8px 14px 10px }
+  /* 비서가 일하는 브라우저 화면. 큰 자리를 통째로 쓴다 */
+  #live { display:none; min-height:0; flex-direction:column; gap:12px } .live #live { display:flex; grid-column:1; grid-row:1 / 3 } .live header, .live #stage, .live #empty { display:none !important }
+  #live p { display:flex; align-items:baseline; gap:14px; white-space:nowrap; overflow:hidden; font-size:clamp(18px,1.9vw,30px) }
+  #live p b { flex:none; max-width:55%; overflow:hidden; text-overflow:ellipsis } #live p span { color:var(--dim); font-size:.72em; overflow:hidden; text-overflow:ellipsis }
+  .on-air { flex:none; align-self:center; display:inline-flex; align-items:center; gap:8px; padding:4px 11px; border-radius:7px; background:#d93a32; color:#fff; font-size:15px; font-weight:700; font-style:normal }
+  .on-air::before { content:""; width:8px; height:8px; border-radius:50%; background:#fff; animation:beat 1.4s infinite } @keyframes beat { 50% { opacity:.25 } }
+  #view { position:relative; flex:1; min-height:0; display:grid; place-items:center }
+  /* 화면 비율을 지키면서 담긴 칸에 꽉 차게 */
+  #view, #main, .side { container-type:size } #aside .screen { width:100% }
+  .screen { width:min(100cqw, 100cqh * var(--w) / var(--h)); aspect-ratio:var(--w) / var(--h); position:relative; overflow:hidden; border-radius:10px; background:var(--panel) } .screen img { position:absolute; inset:0; width:100%; height:100%; object-fit:fill }
+  .screen .mask { position:absolute; background:#23272b; border-radius:3px } .screen .shut { position:absolute; inset:0; display:grid; place-items:center; text-align:center; padding:8%; color:var(--dim); font-size:clamp(14px,2vw,30px); line-height:1.5; word-break:keep-all; white-space:normal }
+  .screen .hand { position:absolute; width:26px; height:26px; margin:-2px 0 0 -4px; transition:left .18s,top .18s; filter:drop-shadow(0 2px 4px #0009) }
+  .screen .tap { position:absolute; width:56px; height:56px; margin:-28px; border:4px solid var(--accent); border-radius:50%; animation:tap .7s forwards } @keyframes tap { from { transform:scale(.2) } to { transform:scale(1.3); opacity:0 } }
+  .pic em { position:absolute; left:0; right:0; bottom:0; padding:22px 12px 8px; background:linear-gradient(#0000,#000c); font-style:normal; font-size:clamp(13px,1.1vw,17px) } .pic .paper { position:absolute; inset:0; margin:auto }
+  @media (prefers-reduced-motion:reduce) { .on-air::before, .screen .tap { animation:none } .screen .hand { transition:none } .screen .tap { display:none } }
+  #helper { flex:none; color:var(--dim); font-size:15px } #helper:empty { display:none }
+  #board table.many { font-size:.86em } #board ol.list li { grid-template-columns:1fr } #board ol.list li b { display:none }
 
   footer { display:flex; align-items:center; gap:10px; height:38px }
   #dot { flex:none; width:12px; height:12px; border-radius:50%; background:#555b62; transition:background .2s }
@@ -53,7 +83,7 @@
   :focus-visible { outline:2px solid var(--accent); outline-offset:1px }
   #trail button { color:var(--dim); flex:none } #trail button.now { color:var(--bg); background:var(--accent); border-color:var(--accent) }
   /* 조작 버튼은 마우스를 움직일 때만 보여서 공유 화면을 가리지 않는다 */
-  #tools { display:flex; gap:8px; opacity:0; transition:opacity .2s } .awake #tools, #tools:focus-within, .paused #tools { opacity:1 }
+  footer { position:relative } #tools { position:absolute; right:0; padding-left:14px; background:var(--bg); display:flex; gap:8px; opacity:0; transition:opacity .2s } .awake #tools, #tools:focus-within, .paused #tools { opacity:1 }
   body:not(.awake) { cursor:none }
   #search { width:190px }
 
@@ -74,19 +104,24 @@
 </style>
 </head>
 <body>
-<header><h1 id="title"></h1><p id="summary"></p><div id="chips"></div></header>
+<header><h1 id="title"></h1><p id="summary"></p><div id="chips"></div><div id="reply" role="status" hidden><small></small><b></b><span></span></div></header>
 <main id="stage" hidden>
   <div id="main"><div id="video" hidden></div><iframe id="map" title="지도" hidden></iframe><div id="board" hidden></div></div><div class="side" id="s1"></div><div class="side" id="s2"></div>
 </main>
 <div id="empty">대화를 듣고 있습니다.<br>이야기가 시작되면 관련 사진과 영상이 여기에 나옵니다.</div>
+<section id="live" aria-label="비서가 일하는 화면"><p><i class="on-air">실시간</i><b></b><span></span></p><div id="view"></div></section>
+<aside id="aside" aria-label="비서의 답"></aside>
 <div id="news" role="status" hidden><div><b></b><p></p></div><button class="go" data-update>업데이트</button><button id="later">나중에</button></div>
 <footer>
   <span id="dot" title="소리 감지"></span>
   <nav id="trail" aria-label="지나간 주제"></nav>
+  <span id="helper" role="status"></span>
   <div id="tools">
     <input id="search" placeholder="직접 띄우기" aria-label="직접 띄울 주제">
     <button id="swap"></button>
     <button id="namu">나무위키</button>
+    <button id="air" hidden></button>
+    <button id="work" hidden>작업 기록</button>
     <button id="pause">잠시 멈춤</button>
     <button id="open">설정</button>
   </div>
@@ -115,7 +150,7 @@ const send = m => ws.readyState === 1 && ws.send(JSON.stringify(m));
 
 function connect() {
   ws = new WebSocket(`ws://${location.host}/ws${location.search}`);
-  ws.onmessage = e => { const m = JSON.parse(e.data); ({ card: onCard, status: onStatus, devices: onDevices, line: onLine, wiki: onWiki, ais: onAis, words: onWords, update: onUpdate })[m.type](m); };
+  ws.onmessage = e => { const m = JSON.parse(e.data); ({ card: onCard, mode: onMode, status: onStatus, devices: onDevices, line: onLine, wiki: onWiki, ais: onAis, words: onWords, update: onUpdate, answers: onAnswers, live: onLive })[m.type](m); };
   ws.onclose = () => { $('#dot').className = 'bad'; setTimeout(connect, 1500); };
 }
 
@@ -132,42 +167,65 @@ function put(box, src) {
     box.prepend(pic); void pic.offsetWidth; pic.classList.add('on');
     box.querySelectorAll('.pic').forEach(p => { if (p !== pic) { p.classList.remove('on'); setTimeout(() => p.remove(), 500); } });
   };
-  img.src = src;
+  const page = card && card.pages && card.pages[src];
+  if (page) {  // 비서가 실제로 열어 본 페이지: 어느 사이트인지 적고, 가릴 글자는 덮는다
+    const load = img.onload; img.onload = () => { load(); const pic = img.parentElement; if (!pic) return;
+      const paper = document.createElement('div'); paper.className = 'paper screen'; fit(paper, page); img.before(paper); paper.append(img, ...covers(page));
+      const name = document.createElement('em'); name.textContent = (src === card.proof ? '출처 · ' : '직접 확인한 화면 · ') + siteName(page.site); pic.append(name); };
+  }
+  img.src = page ? src + location.search : src;
 }
+const fit = (e, { w, h }) => { e.style.setProperty('--w', w); e.style.setProperty('--h', h); };
+const covers = ({ masks, w, h }) => (masks || []).map(([x, y, a, b]) => { const e = document.createElement('div'); e.className = 'mask';
+  e.style.cssText = `left:${100 * x / w}%;top:${100 * y / h}%;width:${100 * a / w}%;height:${100 * b / h}%`; return e; });
 /* 큰 칸에 띄울 수 있는 것들. AI가 고른 방식이 맨 앞이고, 버튼으로 차례로 바꾼다 */
 const LABEL = { board: '설명 보기', video: '영상 보기', map: '지도 보기', photo: '사진 보기' };
 function modes() {
   const can = [];
   if (card.board) can.push('board');
-  if (card.prefer === 'map') can.push('map');
+  if (card.map || card.prefer === 'map') can.push('map');
   if (card.images.length) can.push('photo');
   if (card.videos.length && !videoBroken) can.splice(card.prefer === 'video' ? 0 : can.length, 0, 'video');
   return can;
 }
 const mode = () => { const m = modes(); return m.includes(chosen) ? chosen : m[0]; };
 const nextMode = () => { const m = modes(); return m[(m.indexOf(mode()) + 1) % m.length]; };
+/* 표를 볼 때 큰 칸의 사진은 표 뒤에 가려진다. 출처 페이지가 숨지 않게 옆 칸부터 채운다 */
+const ahead = () => card.pages && Object.keys(card.pages).length && mode() !== 'photo' ? 0 : 1;
 function layout() {
   if (!card) return;
-  const n = card.images.length, now = mode();
+  const n = card.images.length, zoomed = chosen === 'proof' && card.proof, now = zoomed ? 'photo' : mode();
   $('#video').hidden = now !== 'video'; $('#map').hidden = now !== 'map'; $('#board').hidden = now !== 'board';
   $('#swap').hidden = modes().length < 2; $('#swap').textContent = LABEL[nextMode()];
-  $('#stage').classList.toggle('single', n < 2); $('#stage').classList.toggle('reading', now === 'board');
+  $('#stage').classList.toggle('single', n < 2 && (!card.proof || !n && now === 'photo')); $('#stage').classList.toggle('reading', now === 'board');
   fitBoard();
-  if (!n) { $('#main').querySelectorAll('.pic').forEach(p => p.remove()); delete $('#main').dataset.src; return; }
+  if (card.proof) put($('#s1'), zoomed && n ? card.images[slot % n] : card.proof);  // 근거가 된 페이지는 돌아가며 바뀌는 사진과 섞지 않고 늘 같은 자리에 둔다
+  if (!n && !zoomed) { $('#main').querySelectorAll('.pic').forEach(p => p.remove()); delete $('#main').dataset.src; return; }
   // 큰 칸의 사진은 지도나 영상 밑에도 깔아 둔다. 그것들이 열리는 동안 이전 주제 그림이 비치지 않는다
-  put($('#main'), card.images[slot % n]); put($('#s1'), card.images[(slot + 1) % n]); put($('#s2'), card.images[(slot + 2) % n]);
+  put($('#main'), zoomed ? card.proof : card.images[slot % n]);
+  if (!n) return;
+  if (!card.proof) put($('#s1'), card.images[(slot + ahead()) % n]);
+  put($('#s2'), card.images[(slot + ahead() + (card.proof ? 0 : 1)) % n]);
 }
 function drawBoard(b) {
   const make = (tag, text) => { const e = document.createElement(tag); if (text) e.textContent = text; return e; };
-  const parts = [];
+  const parts = [], left = Array(Math.max(0, (b.room || 0) - (b.items || []).length)).fill('\u00a0'); // 아직 쓰는 중인 줄의 자리. 글자 크기가 줄마다 바뀌지 않게 한다
   if (b.layout === 'compare') {
     const table = make('table'), head = table.createTHead().insertRow(), body = table.createTBody();
     head.append(make('th'), make('th', b.a), make('th', b.b));
     for (const i of b.items) body.insertRow().append(make('th', i.name), make('td', i.a), make('td', i.b));
+    for (const s of left) body.insertRow().append(make('th', s), make('td', s), make('td', s));
+    parts.push(table);
+  } else if (b.layout === 'table') {
+    const table = make('table'), head = table.createTHead().insertRow(), body = table.createTBody();
+    if (b.headers.length > 4) table.className = 'many';
+    for (const h of b.headers) head.append(make('th', h));
+    for (const r of b.rows) { const tr = body.insertRow(); r.forEach((v, i) => tr.append(make(i ? 'td' : 'th', v))); }
     parts.push(table);
   } else {
     const list = make('ol'); list.className = b.layout;
     for (const i of b.items) { const li = make('li'); li.append(make('b', i.name), make('span', i.text)); list.append(li); }
+    for (const s of left) { const li = make('li'); li.style.visibility = 'hidden'; li.append(make('b', s), make('span', s)); list.append(li); }
     parts.push(list);
   }
   $('#board').replaceChildren(...parts);
@@ -183,7 +241,19 @@ function fitBoard() {
   b.style.fontSize = low * .94 + 'px';  // 줄 사이가 조금 뜨게
 }
 addEventListener('resize', fitBoard);
-setInterval(() => { if (card && card.images.length > 3) { slot += 1; layout(); } }, 9000);
+/* 옆 사진을 누르면 크게, 큰 사진을 누르면 원래 보던 것으로 */
+['#s1', '#s2'].forEach((s, i) => $(s).onclick = () => {
+  if (card.proof && !i) chosen = chosen === 'proof' ? null : 'proof'; else { slot += i + ahead() - (card.proof ? 1 : 0); chosen = 'photo'; }
+  layout(); });
+$('#main').onclick = () => { if (chosen === 'photo' || chosen === 'proof') { chosen = null; layout(); } };
+/* "사진으로 보여줘"처럼 말로 바꾼 것 */
+function onMode({ value }) {
+  if (!card) return;
+  if (value === 'map' && !modes().includes('map')) { card.map = card.title; $('#map').src = mapOf(card.title); }
+  if (modes().includes(value)) { chosen = value; layout(); }
+}
+const mapOf = place => 'https://maps.google.com/maps?output=embed&hl=ko&q=' + encodeURIComponent(place);
+setInterval(() => { if (card && card.images.length > 3 && chosen !== 'photo') { slot += 1; layout(); } }, 9000);
 
 /* ---------- 유튜브: 항상 음소거. 소리가 나면 프로그램이 영상 소리를 대화로 듣는다 ---------- */
 function onYouTubeIframeAPIReady() {
@@ -217,14 +287,76 @@ function onCard({ card: next, history }) {
   $('#stage').hidden = false; $('#empty').hidden = true; if (news.state !== 'working') hideNews();
   const said = JSON.stringify([card.id, card.summary]);
   if (said !== described) { described = said; describe(card); }
-  if (fresh) { slot = 0; videoIndex = 0; videoBroken = false; chosen = null; $('#map').src = card.prefer === 'map' ? 'https://maps.google.com/maps?output=embed&hl=ko&q=' + encodeURIComponent(card.title) : 'about:blank'; if (playerReady) player.stopVideo(); }
+  if (fresh) { slot = 0; videoIndex = 0; videoBroken = false; chosen = null; $('#map').src = card.map || card.prefer === 'map' ? mapOf(card.map || card.title) : 'about:blank'; if (playerReady) player.stopVideo(); }
   $('#chips').replaceChildren(...(card.chips || []).map(i => {
     const e = document.createElement('span'), b = document.createElement('b'); b.textContent = i.name; e.append(b, i.text); return e; }));
+  const reply = (card.replies || []).at(-1), strip = $('#reply');
+  strip.hidden = !reply;
+  if (reply) { const [q, a, more] = strip.children; q.textContent = reply.q; a.textContent = reply.a; more.textContent = [reply.more, '출처 ' + siteName(reply.site)].filter(Boolean).join(' · '); }
   if (card.board) drawBoard(card.board);
   if (card.videos.length && !hadVideo) play();
   layout();
 }
-function onAis({ choices }) {
+/* ---------- 비서가 일하는 화면 ---------- */
+const WHY = { user: '로그인처럼 사람이 직접 해야 하는 단계입니다.' };
+let live = { main: null, items: [], on: true }, answers = [];
+class Screen {  // 화면 하나. 다음 장이 다 받아진 뒤에 바꿔서 깜빡이지 않는다
+  constructor() { this.e = document.createElement('div'); this.e.className = 'screen'; this.img = null; this.n = 0; this.busy = false; this.clicks = null;
+    this.hand = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); this.hand.setAttribute('viewBox', '0 0 24 24'); this.hand.setAttribute('class', 'hand');
+    this.hand.innerHTML = '<path d="M3 2l7 19 3-8 8-3z" fill="#ffb84d" stroke="#1a1a1a" stroke-width="1.6" stroke-linejoin="round"/>'; }
+  show(i) {
+    this.i = i; fit(this.e, i);
+    if (i.hidden) { const t = document.createElement('div'); t.className = 'shut'; t.textContent = (WHY[i.hidden] || '개인정보가 보일 수 있는 화면입니다.') + ' 잠시 가려 두었습니다.'; this.e.replaceChildren(t); this.img = null; this.n = 0; return; }
+    if (i.n !== this.n && !this.busy) this.load(i); else if (this.img) this.point(i);
+  }
+  load(i) {
+    this.busy = true; const img = new Image(), done = () => { this.busy = false; if (this.i.n !== i.n && !this.i.hidden) this.load(this.i); };
+    img.onload = () => { if (!this.i.hidden) { this.img = img; this.n = i.n; this.e.replaceChildren(img, ...covers(i), this.hand); this.point(i); } done(); };
+    img.onerror = () => { this.n = i.n; done(); };
+    img.alt = i.page; img.src = `/live/${encodeURIComponent(i.id)}${location.search}&n=${i.n}`;
+  }
+  point({ x, y, w, h, clicks }) {
+    this.hand.style.display = x < 0 ? 'none' : ''; this.hand.style.left = 100 * x / w + '%'; this.hand.style.top = 100 * y / h + '%';
+    if (this.clicks !== null && clicks > this.clicks) { const t = document.createElement('div'); t.className = 'tap'; t.style.left = 100 * x / w + '%'; t.style.top = 100 * y / h + '%'; this.e.append(t); setTimeout(() => t.remove(), 700); }
+    this.clicks = clicks;
+  }
+}
+const screens = {}, screenOf = id => screens[id] || (screens[id] = new Screen());
+function onLive(m) {
+  live = m;
+  const now = m.items.find(i => i.id === m.main), was = document.body.classList.contains('live');
+  document.body.classList.toggle('live', !!now);
+  drawAside();
+  $('#air').hidden = !m.items.length && m.on; $('#air').textContent = m.on ? '작업 화면 끄기' : '작업 화면 켜기';
+  for (const i of m.items) screenOf(i.id).show(i);
+  if (now) {
+    const s = screenOf(now.id).e; if ($('#view').firstChild !== s) $('#view').replaceChildren(s);
+    $('#live b').textContent = now.title; $('#live span').textContent = now.hidden ? '' : [now.site, now.page].filter(Boolean).join('  ·  ');
+    if (news.state !== 'working') hideNews();
+  } else if (was) { layout(); }
+}
+$('#air').onclick = () => send({ type: 'live', on: !live.on });
+function drawAside() {
+  const others = live.items.filter(i => i.id !== live.main);
+  document.body.classList.toggle('aided', answers.length + others.length > 0);
+  const key = JSON.stringify([answers, others.map(i => [i.id, i.title])]);
+  if (key === drawAside.key) return;
+  drawAside.key = key;
+  $('#aside').replaceChildren(...others.map(i => {
+    const b = document.createElement('button'), s = document.createElement('small'), e = screenOf(i.id).e;
+    b.className = 'peek'; s.textContent = '실시간 · ' + i.title; b.append(e, s); b.onclick = () => send({ type: 'live', id: i.id }); return b; }), ...answers.map(i => {
+    const b = document.createElement('button'), s = document.createElement('small');
+    s.textContent = i.title + (i.checking ? ' · 확인 중' : ''); b.className = i.checking ? 'checking' : '';
+    b.append(s, i.text); b.onclick = () => send({ type: 'answer', id: i.id }); return b; }));
+  fitBoard();
+}
+function onAnswers({ items, working }) {
+  answers = items; drawAside();
+  $('#helper').textContent = working ? `비서가 ${working}가지 알아보는 중` : '';
+}
+let choices = [];
+function onAis(m) {
+  choices = m.choices; $('#empty').dataset.said = '-'; // 목록이 온 다음에 고르는 화면을 다시 그린다
   $('#ai').replaceChildren(new Option('고르세요', ''), ...choices.map(([name, label]) => new Option(label, name)));
 }
 const EMPTY = $('#empty').innerHTML;
@@ -235,11 +367,33 @@ function onAi(ai) {
     : u ? `대화 글이 이 AI의 회사로 전송됩니다. 지금까지 ${n(u.calls)}번 물었고 읽기 ${n(u.input)}토큰(재사용 ${n(u.cached)}), 쓰기 ${n(u.output)}토큰을 썼습니다.`
     : ai.name === 'local' ? '이 PC에서 돌아서 비용이 없고, 대화 글이 밖으로 나가지 않습니다.' : '';
   $('#aiErr').textContent = ai.error; $('#login').hidden = !ai.error.includes('로그인');
-  const say = !ai.name ? '설정에서 판단 AI를 골라 주세요.' : ai.error;
-  if (say) $('#empty').textContent = say; else if ($('#empty').dataset.said) $('#empty').innerHTML = EMPTY;
+  const say = !ai.name ? 'pick' : ai.error;
+  if (say === ($('#empty').dataset.said || '')) return;
   $('#empty').dataset.said = say || '';
+  if (!say) $('#empty').innerHTML = EMPTY; else if (say === 'pick') askAi();
+  else {
+    $('#empty').textContent = say;
+    if (say.includes('로그인')) addPick([['로그인', () => send({ type: 'login' })]]);
+  }
 }
-function onStatus({ paused: p, sources, ai }) {
+// 로컬 AI가 없는 PC에서 처음 켰을 때. 고른 AI는 저장되어 다음부터는 묻지 않는다
+function askAi() {
+  const box = $('#empty'), small = document.createElement('small');
+  box.innerHTML = choices.length ? '<b>대화 주제를 알아낼 AI를 하나 고르세요</b>' : '<b>쓸 수 있는 AI를 찾지 못했습니다</b>';
+  addPick(choices.map(([name, label]) => [label, () => send({ type: 'ai', name })]));
+  small.textContent = choices.length
+    ? '이 PC에 설치된 프로그램을 이 앱이 뒤에서 부릅니다. 그 프로그램을 켜 두거나 스킬을 쓸 필요는 없고, 로그인만 되어 있으면 됩니다. 알아들은 대화 글이 고른 AI의 회사로 전송되고 내 구독 한도를 씁니다. 음성은 보내지 않습니다.'
+    : 'Claude Code, 코덱스, 안티그래비티 중 하나를 설치하고 로그인한 뒤 start.bat을 다시 켜세요. 그래픽카드 메모리가 12GB 이상이면 install-local-ai.bat으로 무료 로컬 AI를 받아도 됩니다.';
+  box.append(small);
+}
+function addPick(list) {
+  const pick = document.createElement('div'); pick.className = 'pick';
+  for (const [label, act] of list) pick.append(Object.assign(document.createElement('button'), { textContent: label, onclick: act }));
+  $('#empty').append(pick);
+}
+let boardUrl = '';
+function onStatus({ paused: p, sources, ai, board_url }) {
+  boardUrl = board_url || ''; $('#work').hidden = !boardUrl;
   onAi(ai);
   paused = p; document.body.classList.toggle('paused', p); $('#pause').textContent = p ? '다시 듣기' : '잠시 멈춤';
   const list = Object.values(sources);
@@ -262,9 +416,10 @@ function onLine(m) {
 }
 
 /* ---------- 제목 밑 설명: 검색 자료로 쓴 쉬운 설명. 자료가 없었으면 위키백과의 첫 문장 ---------- */
+const siteName = s => ({ 'namu.wiki': '나무위키', 'ko.wikipedia.org': '위키백과', 'blog.naver.com': '네이버 블로그', 'm.blog.naver.com': '네이버 블로그' })[s] || s;
 async function describe(c) {
   $('#summary').textContent = c.summary ? c.summary.text : '';
-  if (c.summary && c.summary.text) $('#summary').append(Object.assign(document.createElement('small'), { textContent: '출처 ' + c.summary.sites.map(s => ({ 'namu.wiki': '나무위키', 'ko.wikipedia.org': '위키백과', 'blog.naver.com': '네이버 블로그' })[s] || s).join(', ') }));
+  if (c.summary && c.summary.text) $('#summary').append(Object.assign(document.createElement('small'), { textContent: '출처 ' + c.summary.sites.map(siteName).join(', ') }));
   if (!c.summary || c.summary.text || !c.wiki) return;
   const q = new URLSearchParams({ action: 'query', format: 'json', formatversion: 2, origin: '*', redirects: 1, titles: c.wiki,
     prop: 'extracts|pageprops', exintro: 1, explaintext: 1, ppprop: 'disambiguation' });
@@ -291,6 +446,7 @@ async function onWiki({ title }) {
 
 /* ---------- 조작 ---------- */
 $('#pause').onclick = () => send({ type: 'pause', value: !paused });
+$('#work').onclick = () => window.open(boardUrl, 'sidekick-board', 'width=1180,height=760');
 $('#ai').onchange = e => { if (e.target.value) send({ type: 'ai', name: e.target.value }); e.target.blur(); };
 $('#login').onclick = () => send({ type: 'login' });
 const onWords = m => { if (document.activeElement !== $('#words')) $('#words').value = m.text; };
