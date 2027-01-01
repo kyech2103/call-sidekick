@@ -16,6 +16,6 @@ for i in range(0,len(clip)-BLOCK,BLOCK):
 print("VAD 블록당 ms",round(1000*np.mean(cost),1))
 rng=np.random.default_rng(0)
 print("[잡음]",repr(stt((rng.normal(0,.01,RATE*3)).astype(np.float32))))
-got=[]; c=Capture("others",lambda s,a:got.append(a)); c.start(); time.sleep(1.5)
+got=[]; c=Capture("others",lambda s,a,ended:got.append(a)); c.start(); time.sleep(1.5)
 sc.default_speaker().play(np.concatenate([load(2),gap])*0.06,samplerate=RATE); time.sleep(1)
 print("[스피커 캡처]",c.device_name,c.error,[stt(a) for a in got])

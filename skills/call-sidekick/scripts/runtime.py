@@ -7,7 +7,7 @@ import threading
 import time
 from collections import deque
 
-from gate import CHITCHAT_ONLY, classify_heuristic, CONTROL_FAST_RE, normalize_topic, SOLID, stems
+from gate import CHITCHAT_ONLY, classify_heuristic, CONTROL_FAST_RE, normalize_topic, SOFT_CANCEL_RE, SOLID, stems
 
 # 진행 중인 작업이 없어도 비서에게 한 말이 분명한 것. "그만해 ㅋㅋ", "예약 취소해" 같은 잡담은 게이트가 판단한다.
 CONTROL_ALWAYS_RE = re.compile(r"(잠깐|잠시)\s*(그거\s*)?(멈춰|스톱|중지|정지)|일시\s*정지|멈춰\s*봐|통화\s*대행\s*(끝|종료)")
@@ -210,7 +210,7 @@ class SessionRuntime:
             fresh = new_part(old.get("_judged", ""), text)[1]
             if self._is_control_locked(fresh):  # 이미 멈춘 말에 뒷말이 붙어 온 것으로 또 멈추지 않는다
                 init_kind = "cancel"
-            elif init_kind == "cancel":
+            elif init_kind == "cancel" and not self._is_soft_cancel_locked(fresh):
                 init_kind = "chatter"
             if self.paused and init_kind != "cancel":
                 return self.seq
@@ -266,6 +266,10 @@ class SessionRuntime:
         if CONTROL_ALWAYS_RE.search(text):
             return True
         return bool(self._running_locked() and CONTROL_FAST_RE.search(text))
+
+    def _is_soft_cancel_locked(self, text):
+        """규칙으로 판별할 때만 쓴다. AI 게이트가 있으면 이런 말은 게이트가 판단한다."""
+        return bool(self._running_locked() and SOFT_CANCEL_RE.search(text))
 
     def _set_wake_locked(self, reason, seq, task_hint="", target_card_id="", topic_key="", control_allowed=True):
         # cancel은 항상 최우선으로 덮어쓴다
@@ -330,6 +334,7 @@ class SessionRuntime:
         end_seq = batch[-1]["seq"]
         action = decision["action"]
         conf = decision["confidence"]
+        wake_at = decision.get("wake_at", 0.72)
         topic = decision["topic_key"]
         summary = decision["summary"]
         task_hint = decision["task"]
@@ -341,7 +346,7 @@ class SessionRuntime:
 
         with self.cond:
             self.last_gated_seq = max(self.last_gated_seq, end_seq)
-            if action == "WAKE_AGENT" and conf < 0.72:
+            if action == "WAKE_AGENT" and conf < wake_at:
                 action = "IGNORE"
             running = {c["id"]: c for c in self._running_locked()}
             if action == "WAKE_AGENT" and topic:
@@ -359,7 +364,7 @@ class SessionRuntime:
                 if target_id not in running and not finished and len(running) == 1:
                     target_id = next(iter(running))
                 if target_id not in running and not finished:
-                    action = "WAKE_AGENT" if task_hint and conf >= 0.72 else "IGNORE"
+                    action = "WAKE_AGENT" if task_hint and conf >= wake_at else "IGNORE"
 
             # 발화 항목의 시각 태그 업데이트
             kind_map = {
@@ -454,7 +459,7 @@ class SessionRuntime:
             self.last_gated_seq = max(self.last_gated_seq, end_seq)
             for item in batch:
                 hk = classify_heuristic(item["text"])
-                if hk == "cancel" and not self._is_control_locked(item["text"]):
+                if hk == "cancel" and not (self._is_control_locked(item["text"]) or self._is_soft_cancel_locked(item["text"])):
                     hk = "chatter"
                 seqs = item["seq"]
                 for stored in self.items:
@@ -863,6 +868,7 @@ class SessionRuntime:
                 "ok": True,
                 "card": {**public_card(card), "said": card["_said"]},
                 "space": f"{self.space}-{cid}",
+                "words": self.words,
                 "context": self.compact_context(),
             }
 

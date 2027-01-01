@@ -167,6 +167,7 @@ WORKER_BRIEF = """통화 비서의 워커다. 카드 {id}(gen={gen})만 맡아 �
 
 [일하는 법] 아래의 SK는 {cli} 를 줄여 쓴 것이다. 실행할 때는 줄이지 않은 전체를 쓴다.
 1. 맥락에 있는 조건(예산·인원·날짜·호환성 등)을 모두 반영한다. 말하지 않았지만 결론을 바꿀 위험(추가 요금, 재고, 휴무, 호환, 최신 여부)도 확인한다.
+   할 일과 대화는 음성을 받아쓴 것이라 이름과 숫자가 틀릴 수 있다. 낯선 이름이나 없는 모델명은 들린 대로 믿지 말고, 소리가 비슷하고 앞뒤 내용에 맞는 실제 이름을 찾아 검색으로 확인한다(예: "5,700 Ti" → "RTX 5070 Ti"). 바꿔 읽었으면 headline에 그 이름을 적는다. 끝내 알 수 없으면 짐작으로 답하지 말고 무엇을 못 알아들었는지 headline에 적는다.
 2. 통화 중이라 빠른 답이 먼저다. 핵심 답을 찾으면 곧바로 --status running으로 한 번 올리고, 확인을 마치면 done으로 다시 올린다.
    검색이나 페이지 확인을 두세 번 할 때마다 `SK card check {id} --gen {gen}`을 실행한다. 통화에서 조건이 바뀌면 `[새 조건]`으로 알려 준다. 하던 일에 반영하고, done 뒤에 나왔으면 고쳐서 다시 done으로 올린다.
 3. 웹에서 하는 일은 ego-browser에서 한다(먼저 `ego-browser skill`을 읽는다). 작업 공간 이름은 반드시 "{space}"로 만든다. 이 이름이면 네 브라우저 화면이 통화하는 사람들의 공유 화면에 실시간으로 나온다.
@@ -207,6 +208,8 @@ def print_brief(base, token, cid, session_file):
     lines += ["이 일이 나온 대화:"] * bool(said) + [f"  {t}" for t in said]
     later = [t for i in ctx.get("recent_90s", []) if (t := f"{i['who']}: {i['text']}") not in said]
     lines += ["최근 대화:"] * bool(later) + [f"  {t}" for t in later]
+    if words := res.get("words"):
+        lines.append("이 사람들이 자주 쓰는 말: " + ", ".join(f"{w}({m})" if m else w for w, m in words.items()))
     before = {k: v for k, v in card["payload"].items() if v}
     if before:
         lines.append("지금 보드에 올라 있는 결과(처음부터 다시 하지 말고 바뀐 것만 고친다): " + json.dumps(before, ensure_ascii=False)[:1500])

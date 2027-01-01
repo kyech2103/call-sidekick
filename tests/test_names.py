@@ -122,3 +122,12 @@ assert lookalikes("", "text") == [] and lookalikes("RTX 5070 vs ", "text") == []
 u = unfinished_board('{"summary":"비교","a":"A","b":"B","items":[{"name":"표기","a":"{중괄호}","b":"값"},{"name":"정상","a":"1","b":"2"}]}')
 assert u and u["a"] == "A" and u["b"] == "B" and len(u["items"]) == 1 and u["items"][0]["name"] == "정상", u
 print("최신 자료 고르기 테스트 통과")
+
+from brain import sound, spell_names
+W = {"렘넌트 2": "게임", "정처기": "정보처리기사 자격증", "데바데": "데드 바이 데이라이트", "엘든링": "", "발로": "발로란트", "배그": "배틀그라운드"}
+for said, want in {"램넌트를 정척이 대바대 엘들링은": "렘넌트를 정처기 데바데 엘든링은",  # 소리가 같으면 조사가 붙어도 고친다
+                   "발로란트 정처기 5070 Ti ㅋㅋ": "발로란트 정처기 5070 Ti ㅋㅋ", "베그 할래": "베그 할래",  # 맞는 글과 두 글자 말은 그대로
+                   "정치기 데이터 렌터카 엔드링": "정치기 데이터 렌터카 엔드링", "": ""}.items():  # 비슷하기만 한 말은 건드리지 않는다
+    assert spell_names(said, W) == want, (said, spell_names(said, W))
+assert spell_names("램넌트", {}) == "램넌트" and sound("같이") != sound("가지")
+print("소리가 같은 이름 고치기 테스트 통과")

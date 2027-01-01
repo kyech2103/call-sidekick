@@ -131,7 +131,7 @@ class Transcriber:
 
     def __call__(self, audio):
         try:
-            text = self.session.run(audio, language="ko").text
+            text = self.session.run(audio, language="ko", timestamps="none").text  # 낱말 시각은 쓰지 않는다. 빼면 글은 같고 조금 빠르다
         except transcribe_cpp.errors.OutputTruncated as e:  # 알아듣기 힘든 소리에서 같은 말을 끝없이 되풀이한 경우. is_garbage가 거른다
             text = e.partial_result.text if e.partial_result else ""
         text = text.strip()

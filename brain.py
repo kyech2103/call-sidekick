@@ -267,6 +267,42 @@ def read_words(*files):
     return dict(list(words.items())[-120:])
 
 
+INITIAL, FINAL = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ", " ㄱㄲㄳㄴㄵㄶㄷㄹㄺㄻㄼㄽㄾㄿㅀㅁㅂㅄㅅㅆㅇㅈㅊㅋㅌㅍㅎ"
+
+
+def sound(word):
+    """한글 낱말의 발음. 글자가 달라도 소리가 같으면 같다: 정처기와 정척이, 엘든링과 엘들링, 렘넌트와 램넌트."""
+    parts = [divmod(ord(c) - 0xAC00, 588) for c in word]
+    parts = [[INITIAL[first], {1: 5, 3: 7}.get(rest // 28, rest // 28), FINAL[rest % 28]] for first, rest in parts]  # ㅐ는 ㅔ로, ㅒ는 ㅖ로
+    for a, b in zip(parts, parts[1:]):
+        if b[0] == "ㅇ" and a[2] in INITIAL and a[2] not in "ㅇㅎ":
+            a[2], b[0] = " ", a[2]
+        elif a[2] + b[0] in ("ㄴㄹ", "ㄹㄴ"):
+            a[2] = b[0] = "ㄹ"
+    return str(parts)
+
+
+def spell_names(text, words):
+    """받아쓰기는 모르는 이름을 소리만 같은 엉뚱한 글자로 적는다. 자주 쓰는 말과 발음이 똑같으면 그 말로 고친다.
+
+    세 글자 이상만 본다. 두 글자는 "매일"과 "메일"처럼 소리가 같은 딴 말이 흔하다.
+    """
+    full = [w for w in words.values() if re.fullmatch(r"[가-힣]+", w)]  # "발로 = 발로란트"의 발로란트
+    names = {w for line in [*words, *full] for w in re.findall(r"[가-힣]{3,}", line)}
+    right = {(len(w), sound(w)): w for w in names}
+
+    def fix(m):
+        said = m[0]
+        for n in sorted({n for n, _ in right if n <= len(said)}, reverse=True):
+            if said[:n] in names:
+                return said
+            if name := right.get((n, sound(said[:n]))):
+                return name + said[n:]
+        return said
+
+    return re.sub(r"[가-힣]{3,}", fix, text)
+
+
 def often_said(words):
     """자주 나오는 말을 지시문에 붙일 글로."""
     if not words:

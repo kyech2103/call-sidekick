@@ -34,7 +34,7 @@ def measure(times):
         for i in range(0, len(sound) - BLOCK, BLOCK):
             t = time.perf_counter(); audio = seg.feed(sound[i:i + BLOCK]); vad.append(time.perf_counter() - t)
             if audio is None: continue
-            end = i + BLOCK; t = time.perf_counter(); text, again = stt.listen("others", audio, end / RATE)
+            end = i + BLOCK - round(seg.length * RATE); t = time.perf_counter(); text, again = stt.listen("others", audio, end / RATE)
             pieces.append({"start": round((end - len(audio)) / RATE, 3), "end": round(end / RATE, 3), "text": text, "again": again, "sec": time.perf_counter() - t})
         runs.append({"pieces": pieces, "vad_ms": statistics.mean(vad) * 1000, "cpu": time.process_time() - cpu, "wall": time.perf_counter() - t0})
     what = lambda r: [(p["start"], p["end"], p["text"], p["again"]) for p in r["pieces"]]

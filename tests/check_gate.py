@@ -144,6 +144,37 @@ UNSEEN = [
 ]
 
 
+# 그만두라고 바로 말하지 않아도 찾을 까닭이 사라진 말, 여러 일 중 하나만 그만두기, 얼마나 됐는지 묻는 말
+TURNS = [
+    (STAY, "상대: 아 맞다 민수가 어제 벌써 숙소 잡아놨대. 신경 안 써도 되겠다", {C}),
+    (STAY, "나: 아 잠깐만 숙소는 우리 이모네서 자기로 했어", {C}),
+    (KTX, "나: 기차표는 상대방이 아까 다 알아봤다네 필요 없겠다", {C}),
+    (STAY + "\n" + KTX, "상대: 기차는 됐고 숙소만 봐줘", {C}),
+    (STAY + "\n" + KTX, "나: 숙소는 찾을 필요 없고 KTX 시간만 알려줘", {C}),
+    (STAY, "상대: 그거 찾는 거 어떻게 돼가?", {I}),
+    (KTX, "나: 아까 시킨 거 다 됐나?", {I}),
+    (KTX, "상대: 아 부산 말고 대구로 해줘", {U}),
+    (GPU, "나: 아니다 9070 XT 말고 5080이랑 비교해줘", {U}),
+    (STAY, "상대: 필요 없는 물건 좀 버려야겠다 방이 너무 좁아", {I}),
+    (KTX, "상대: 나 아까 밥 벌써 먹었어 안 먹어도 돼", {I}),
+]
+JEJU = RUN.format(id="c6", topic="jeju-flight", title="8월 첫째 주 김포-제주 항공권 가격 조사")
+MEAT = RUN.format(id="c7", topic="restaurant", title="수성구 고깃집 찾기")
+TURNS_UNSEEN = [
+    (JEJU, "상대: 아 우리 누나가 마일리지로 표 끊어준대. 그럼 됐네", {C}),
+    (MEAT, "나: 저녁은 그냥 집에서 시켜 먹기로 했잖아 아까", {C}),
+    (JEJU + "\n" + MEAT, "상대: 고깃집은 예약했고 비행기만 마저 봐줘", {C}),
+    (JEJU, "나: 비행기 찾는 거 아직이야?", {I}),
+    (MEAT, "상대: 고깃집 어디까지 찾았어?", {I}),
+    (JEJU, "상대: 나 작년에 제주도 비행기 벌써 세 번 탔어", {I}),
+    (MEAT, "나: 어제 고기 벌써 먹었는데 또 먹고 싶다", {I}),
+    (JEJU, "나: 민수는 벌써 표 샀대. 우리 셋 것만 찾으면 돼", {U}),
+    (MEAT, "나: 거기 예약도 벌써 다 찼겠다", {I}),
+]
+CASES += [([], cards, [said], want, None) for cards, said, want in TURNS]
+UNSEEN += [([], cards, [said], want, None) for cards, said, want in TURNS_UNSEEN]
+
+
 # 한 번에 부탁이 여러 개: (앞 대화, 카드, 이번 발화, 첫 동작, rest에 있어야 할 말. None이면 rest가 비어야 한다)
 RESTS = [
     ([], RUN.format(id="c6", topic="jeju-flight", title="8월 첫째 주 김포-제주 항공권 가격 조사"), ["상대: 오전 말고 오후로 바꿔줘. 그리고 렌터카도 필요하겠다. 다섯 명 타는 걸로 알아봐줘"], {U}, "렌터카"),
@@ -199,7 +230,7 @@ def main():
             t0 = time.monotonic()
             d = gate.classify(cards, [line(i + 50, t) for i, t in enumerate(said)], **kw)
             times.append(time.monotonic() - t0)
-            act = d["action"] if d["action"] != W or d["confidence"] >= 0.72 else I
+            act = d["action"] if d["action"] != W or d["confidence"] >= d.get("wake_at", 0.72) else I
             ok = act in want
             right += ok
             misses += W in want and I not in want and act not in want

@@ -22,6 +22,11 @@ assert s.verdict(200, 20, False, True, 121) == "skip" and s.verdict(200, 20, Fal
 assert s.verdict(12, 1, True, True, 130) == "ask"  # "그게 뭐야?"
 assert AgentBrain("claude-haiku").spare is None and hasattr(AgentBrain, "prewarm")
 assert AGENTS["antigravity"][2] == "gemini-helium-low" and AgentBrain("antigravity")._agy_proc is None
+# 통화를 듣는 Antigravity는 도구가 없는 에이전트로 띄운다
+import asyncio, tempfile; from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    b = AgentBrain("antigravity"); b.exe, b.home = "있음", Path(tmp); asyncio.run(b.start())
+    assert "excludeDefaultComponents: true" in (b.home / ".agents/agents/listener.md").read_text("utf-8")
 # 가격처럼 바뀌는 것과 AI가 모르는 것은 외운 내용 대신 검색 자료로 설명한다
 from app import FACT, goes_stale
 from brain import checked_board

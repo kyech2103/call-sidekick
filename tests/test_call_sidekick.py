@@ -92,6 +92,55 @@ def start_mock_gate(responder):
     return srv, f"http://127.0.0.1:{srv.server_address[1]}"
 
 
+def test_heuristic_rules_on_labelled_talk():
+    """AI 게이트가 쉬는 동안의 규칙 판별. 문항은 규칙을 다 쓴 뒤에 지었다."""
+    wants = {
+        "wake_agent": ["강릉 가는 버스 막차가 몇 시지", "이거 환불 어떻게 하는지 좀 봐줘", "내일 서울 미세먼지 어떤지 봐봐",
+                       "후쿠오카 숙소 괜찮은 데 좀 골라줘", "그 식당 주차 되나?", "영화표 두 장 예매해줘", "쿠팡에서 그거 얼마에 파는지 봐줄래",
+                       "여권 만료되면 벌금 있나?", "이 노래 제목 뭔지 찾아줄 수 있어?", "비교는 안 해도 되고 숙소만 찾아줘"],
+        "chatter": ["너 어제 몇 시에 잤어?", "야 나 좀 살려줘 죽는다", "아 힐 좀 줘 제발", "우리 밥 먹고 할까?", "너네 집 강아지 잘 있어?",
+                    "너 그거 얼마 주고 샀어?", "왜 이렇게 늦게 왔어?", "무슨 일 있어?", "마이크 좀 이상한 거 같은데"],
+        "remember": ["토요일 말고 일요일에 보자", "예산은 오십만 원 안쪽으로 하자"],
+        "cancel": ["그거 찾지 마 됐어", "아까 그건 안 알아봐도 돼", "숙소 찾는 거 그냥 그만두자"],
+    }
+    wrong = [(t, gates.classify_heuristic(t), k) for k, said in wants.items() for t in said if gates.classify_heuristic(t) != k]
+    assert not wrong, wrong
+
+    # "안 해도 돼"는 친구끼리도 하는 말이다: 진행 중인 일이 있을 때, 그리고 규칙으로 판별할 때만 멈춘다
+    for mode, running, want in (("heuristic", False, "chatter"), ("heuristic", True, "cancel"), ("local", True, "pending")):
+        rt = runtime.SessionRuntime(gate_mode=mode)
+        if running:
+            rt.card_start({"id": "c1", "title": "숙소 조사"})
+        rt.push("나", "그거 안 찾아도 돼")
+        assert rt.items[-1]["kind"] == want, (mode, running, rt.items[-1]["kind"])
+    rt.apply_heuristic_fallback(rt.get_unclassified(0)[0])  # AI 게이트가 쉬는 동안
+    assert rt.pending_wake["reason"] == "cancel"
+
+
+def test_gate_starts_early_but_judges_the_same_batch():
+    """0.6초를 기다리는 동안 미리 판별한다. 그 사이 말이 더 오면 예전처럼 묶어서 판별한 결과만 쓴다."""
+    class SlowGate:
+        def classify(self, cards, batch, prior=()):
+            time.sleep(0.9)
+            said = " / ".join(i["text"] for i in batch)
+            return {"action": "WAKE_AGENT", "target_card_id": "", "topic_key": said, "rest": "", "summary": "", "task": said, "confidence": 0.9}
+
+    for more, limit, want in ((None, 1.35, "부산 숙소 찾아봐 줘"), ("주차 되는 곳으로 부탁해", 2.3, "부산 숙소 찾아봐 줘 / 주차 되는 곳으로 부탁해")):
+        rt = runtime.SessionRuntime(gate_mode="local")
+        threading.Thread(target=gates.run_gate_loop, args=(rt, SlowGate()), daemon=True).start()
+        t0 = time.monotonic()
+        rt.push("나", "부산 숙소 찾아봐 줘")
+        if more:
+            time.sleep(0.2)
+            rt.push("상대", more)
+        while not rt.pending_wake and time.monotonic() - t0 < 5:
+            time.sleep(0.02)
+        took = time.monotonic() - t0
+        rt.stopping = True
+        assert rt.pending_wake and rt.pending_wake["task_hint"] == want, rt.pending_wake
+        assert took < limit, took
+
+
 def test_heuristic_domain_agnostic_and_bitemporal_and_lease():
     assert gates.classify_heuristic("어디 가?") == "chatter"
     assert gates.classify_heuristic("얼마?") == "chatter"
@@ -315,6 +364,7 @@ def test_local_gate_collaboration_and_owner_only_and_sse_cli():
             assert "새 조건" not in op("card", "check", "c1", "--gen", "1").stdout
             brief = op("brief", "c1").stdout
             assert "gen=1" in brief and "오늘은 20" in brief and "--session-file" in brief and "파워 750W 추가" in brief and "예산 130만 원" in brief and "750W인데" in brief
+            assert "받아쓴 것이라" in brief and "정처기(정보처리기사 자격증)" in brief  # 잘못 들은 이름을 워커가 바로잡을 실마리
             assert op("brief", "없는카드", check=False).returncode == 2
             stale = op("card", "update", "c1", "--gen", "9", "--status", "done", check=False)
             assert stale.returncode == 2 and "STALE_DISCARDED" in stale.stdout
@@ -391,7 +441,7 @@ def test_gate_mode_does_not_wake_on_chatter():
     cut = rt.wait(after=before, timeout=0.1, debounce=0.05)
     assert cut["timeout"] is True and cut["seq"] == before
     batch, _cards = rt.get_unclassified(0)
-    rt.apply_gate_decision(batch, {**ignore, "action": "WAKE_AGENT", "task": "날씨", "confidence": 0.95})
+    rt.apply_gate_decision(batch, {**ignore, "action": "WAKE_AGENT", "task": "날씨", "confidence": 0.65, "wake_at": 0.6})  # 구독 AI는 깨우는 기준이 낮다
     assert rt.wait(after=cut["seq"], timeout=1.0, debounce=0.05)["reason"] == "wake_agent"
 
     # 게이트가 멈춰 판별되지 않은 발화는 결국 넘긴다
@@ -885,6 +935,8 @@ def test_card_payload_variants_are_never_blank():
 if __name__ == "__main__":
     test_card_payload_variants_are_never_blank()
     test_install_skill_junction()
+    test_heuristic_rules_on_labelled_talk()
+    test_gate_starts_early_but_judges_the_same_batch()
     test_heuristic_domain_agnostic_and_bitemporal_and_lease()
     test_gate_auto_resolution()
     test_gate_mode_does_not_wake_on_chatter()
