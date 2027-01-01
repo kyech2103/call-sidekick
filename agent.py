@@ -38,6 +38,14 @@ BOARD_PROMPT = BOARD_SYSTEM + """
 답은 JSON 한 개만: {"summary":"","items":[{"name":"","text":""}]}. 형식이 비교면 {"summary":"","a":"","b":"","items":[{"name":"","a":"","b":""}]}."""
 REPLY_PROMPT = REPLY_SYSTEM + """
 답은 JSON 한 개만: {"found":[{"n":1,"says":""}],"source":1,"quote":"","answer":"","more":""}. 답이 없으면 {"source":0}."""
+# 통화를 듣는 AI에는 파일 쓰기·명령 실행 도구가 필요 없다. 빼면 한 번에 읽는 양도 26,000토큰에서 3,400토큰으로 준다
+LISTENER = """---
+name: listener
+description: Answers from the given text only. Uses no tools.
+excludeDefaultComponents: true
+---
+Answer only from the text you are given.
+"""
 ONCE = (BOARD_PROMPT, REPLY_PROMPT)  # 어쩌다 묻는 것. 나머지 지시문은 계속 쓰므로 다음 것을 미리 띄워 둔다
 SOURCES = 4500  # 자료를 이만큼만 보낸다. 판매가와 사양표가 앞에 온다
 
@@ -141,6 +149,10 @@ class AgentBrain:
         if not self.exe:
             raise AgentError(f"{self.label} 프로그램을 찾지 못했습니다.")
         self.home.mkdir(parents=True, exist_ok=True)
+        if self.family == "antigravity":
+            agent = self.home / ".agents" / "agents" / "listener.md"
+            agent.parent.mkdir(parents=True, exist_ok=True)
+            agent.write_text(LISTENER, encoding="utf-8")
 
     def open_login(self):
         """그 프로그램의 로그인 창을 새 터미널로 연다. 비밀번호는 이 앱을 거치지 않는다."""
@@ -166,7 +178,7 @@ class AgentBrain:
         )
 
     async def _spawn_agy_stream(self):
-        args = ["--sandbox", "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json"]
+        args = ["--agent", "listener", "--sandbox", "--disable-slash-commands", "--input-format", "stream-json", "--output-format", "stream-json"]
         if self.model:
             args = ["--model", self.model, *args]
         return await self._spawn(*args, stdin=True)

@@ -2,9 +2,9 @@
 import logging
 import queue
 import threading
-import time
 
 from audio import Capture
+from brain import read_words, spell_names
 from stt import Transcriber
 
 log = logging.getLogger("sidekick")
@@ -33,9 +33,10 @@ class Ears:
             for capture in self.captures.values():
                 capture.start()
 
-    def _heard(self, source, audio):
-        if not self.deaf():
-            self.speech.put((source, audio, time.monotonic()))
+    def _heard(self, source, audio, ended):
+        # 헤드셋 없이 스피커로 들으면 상대 말이 마이크로도 들어와 내 말로 한 번 더 적힌다
+        if not self.deaf() and not (source == "me" and self.captures["others"].played(audio, ended)):
+            self.speech.put((source, audio, ended))
 
     def _write(self):
         while True:
@@ -46,4 +47,4 @@ class Ears:
                 log.exception("음성 인식 실패")
                 continue
             if text:
-                self.on_text(source, text, again, ended)
+                self.on_text(source, spell_names(text, read_words()), again, ended)

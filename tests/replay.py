@@ -46,7 +46,7 @@ async def main():
         now[0] = i / RATE; piece = seg.feed(audio[i:i + BLOCK])
         if piece is None: continue
         lengths.append(len(piece) / RATE)
-        t = time.monotonic(); text, again = stt.listen("others", piece, now[0] + BLOCK / RATE); spent[0] += time.monotonic() - t
+        t = time.monotonic(); text, again = stt.listen("others", piece, now[0] + BLOCK / RATE - seg.length); spent[0] += time.monotonic() - t
         if not text: continue
         n += 1
         if lines: print(f"{stamp()} {text}", flush=True)

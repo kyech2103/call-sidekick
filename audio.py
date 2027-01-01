@@ -9,6 +9,7 @@
 import threading
 import time
 import warnings
+from collections import deque
 from pathlib import Path
 
 import numpy as np
@@ -43,6 +44,29 @@ class Voice:
         before = np.roll(frames[:, -self.CONTEXT:], 1, 0)
         state = np.zeros((1, 1, 128), np.float32)
         return self.session.run(None, {"input": np.concatenate([before, frames], 1), "h": state, "c": state})[0]
+
+
+def quiet_spot(audio):
+    """쉬지 않는 말을 끊을 자리. 낱말 가운데를 자르면 "초딩처럼"이 "코딩처럼"이 되므로 마지막 2초에서 가장 조용한 틈을 고른다."""
+    tail = audio[-62 * FRAME:]
+    power = np.convolve(np.mean(tail.reshape(-1, FRAME) ** 2, axis=1), np.ones(6), "valid")
+    return len(audio) - len(tail) + (int(np.argmin(power)) + 3) * FRAME
+
+
+def echoes(audio, played):
+    """마이크에 들어온 audio가 스피커에서 난 played의 메아리인가. played는 앞으로 20틀, 뒤로 4틀 길다(마이크에는 늦게 들어온다).
+    소리 크기의 오르내림을 견준다. 0.8이면 보통 방의 메아리 95%를 거르고, 둘이 동시에 계속 말해도 내 말은 3%쯤만 잃는다.
+    shortcut: 많이 울리는 방은 65%만 거른다. 더 필요하면 진짜 메아리 제거(AEC)를 쓴다."""
+    def shape(a):
+        return np.mean(a[: len(a) // FRAME * FRAME].reshape(-1, FRAME) ** 2, axis=1) ** 0.25
+
+    mine, theirs, best = shape(audio), shape(played), 0.0
+    mine = mine - mine.mean()
+    for i in range(len(theirs) - len(mine) + 1):
+        part = theirs[i : i + len(mine)] - theirs[i : i + len(mine)].mean()
+        size = float(np.sqrt((mine**2).sum() * (part**2).sum()))
+        best = max(best, float((mine * part).sum()) / size if size > 1e-9 else 0.0)
+    return best > 0.8
 
 
 class Segmenter:
@@ -95,8 +119,13 @@ class Segmenter:
             return None
         audio = np.concatenate(self.chunks)
         long_enough = self.speech >= self.MIN_SPEECH
-        self.pre = audio[-int(self.PRE_ROLL * RATE):] if self.silence < enough else np.zeros(0, np.float32)
+        cut = len(audio) if self.silence >= enough else quiet_spot(audio)
+        audio, rest = audio[:cut], audio[cut:]
+        self.pre = np.zeros(0, np.float32)
         self._reset()
+        if len(rest):  # 아직 말하는 중이다. 남은 소리부터 이어 듣는다
+            self.active, self.chunks = True, [rest]
+            self.length = self.speech = len(rest) / RATE
         return audio if long_enough else None
 
 
@@ -130,6 +159,16 @@ class Capture(threading.Thread):
         self.level = 0.0
         self.error = None
         self.device_name = None
+        self.recent, self.at = deque(maxlen=12 * RATE // BLOCK), 0.0  # 방금 들은 소리와 그 끝 시각
+
+    def played(self, audio, ended):
+        """ended에 끝난 마이크 소리 audio가 이 기기에서 난 소리의 메아리인가."""
+        sound = np.concatenate([np.zeros(0, np.float32), *list(self.recent)])
+        stop = len(sound) - round((self.at - ended) * RATE) + 4 * FRAME
+        start = stop - len(audio) - 24 * FRAME
+        if stop <= 0 or start >= len(sound):
+            return False
+        return echoes(audio, np.pad(sound[max(start, 0) : stop], (max(-start, 0), max(stop - len(sound), 0))))
 
     def _device(self):
         if self.source == "me":
@@ -160,10 +199,12 @@ class Capture(threading.Thread):
             self.error = None
             while self.enabled:
                 block = rec.record(numframes=BLOCK)[:, 0].astype(np.float32)
+                self.recent.append(block)
+                self.at = time.monotonic()
                 self.level = float(np.sqrt(np.mean(block**2)))
                 audio = segmenter.feed(louder(block))
                 if audio is not None:
-                    self.on_speech(self.source, audio)
+                    self.on_speech(self.source, audio, time.monotonic() - segmenter.length)  # 다음 토막으로 넘긴 소리는 뺀 시각
                 if time.monotonic() - checked > 3:
                     checked = time.monotonic()
                     if self._device().id != device.id:

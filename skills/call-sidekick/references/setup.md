@@ -8,7 +8,7 @@
 | :--- | :--- | :--- |
 | VRAM 12~16GB 이상 | `auto`(기본) / `local` | 로컬 Gemma 4 12B + GPU Cohere 2.0. 게이트 토큰 0원, 판별 약 1.2초, VRAM 약 10.7GB |
 | GPU 없음·VRAM 부족 | `auto`(자동 감지) / `agent [--gate-agent antigravity\|claude-haiku\|codex]` | Cohere `Q4_K_M`(1.34GB, 내장 그래픽과 CPU 중 빠른 쪽. `CALL_SIDEKICK_STT_CPU=1`이면 CPU만, 최대 4스레드) + 저가 에이전트 게이트. 우선순위 antigravity → claude-haiku → codex |
-| 게이트 토큰 0원 | `heuristic` | 화행 규칙만 사용. 잡담에도 깨어나는 일이 많다 |
+| 게이트 토큰 0원 | `heuristic` | 화행 규칙만 사용. 앞 대화와 진행 중인 일을 모르므로 AI 게이트보다 자주 틀린다 |
 
 - 게이트 시작에 실패하거나 도중에 고장 나면 화행 규칙으로 바꿔 계속 듣고, `wait` 결과의 `[알림]`과 보드 상단에 이유를 표시한다.
 - 낯선 사람이 있는 공개방은 `--owner-only-control`(상대의 취소·제어를 무시).
