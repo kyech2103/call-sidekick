@@ -8,10 +8,8 @@ import ctypes
 import json
 import logging
 import os
-import queue
 import re
 import subprocess
-import threading
 import time
 import unicodedata
 from collections import deque
@@ -23,27 +21,17 @@ from aiohttp import WSMsgType, web
 
 import update
 from agent import AGENTS, AgentBrain, AgentError
-from audio import Capture, list_devices
-from brain import BOARD_HOW, CHANGING, MY_WORDS, Brain, keep_heard_models, newest
+from audio import list_devices
+from brain import BOARD_HOW, CHANGING, DATA, MODEL, MY_WORDS, SERVER_EXE, Brain, keep_heard_models, newest
+from ears import WHO, Ears
 from media import Media, open_address
 from proof import HEIGHT, WIDTH, shoot
-from stt import Transcriber
 
 ROOT = Path(__file__).parent
-DATA = Path.home() / ".call-sidekick"  # 짧은 경로여야 한다. 윈도우 260자 제한에 걸리면 DLL이 안 열린다
 SETTINGS = DATA / "settings.json"
 PORT = 8790
 
 
-def locate(variable, *places):
-    """환경 변수로 지정한 곳, 없으면 places 중 실제로 있는 첫 번째 곳."""
-    if os.environ.get(variable):
-        return os.environ[variable]
-    return str(next((p for p in places if Path(p).exists()), places[0]))
-
-
-SERVER_EXE = locate("CALL_SIDEKICK_LLAMA", DATA / "llama.cpp" / "llama-server.exe", r"C:\llm\llama.cpp\llama-server.exe")
-MODEL = locate("CALL_SIDEKICK_MODEL", DATA / "gemma-4-12b-it-Q4_K_M.gguf", r"C:\models\gemma-4-12b-it-GGUF\gemma-4-12b-it-Q4_K_M.gguf")
 BROWSERS = [
     r"C:\Program Files\Google\Chrome\Application\chrome.exe",
     r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
@@ -71,7 +59,6 @@ FILLER = re.compile(
     r"보여|띄워|틀어|바꿔|돌려|열어|돌아가|주라|주세요|줄래|가\s?보자|보자|잠깐|그냥|이제|야|아|어|좀|그|저|표|거|것|줘|봐|놔|자|으로|로|를|을|은|는|이|가|도|의|에"
 )
 SOLID = re.compile(r"[가-힣A-Za-z0-9]")  # 공백, 기호, ㅋㅋ을 뺀 글자
-WHO = {"me": "나", "others": "상대"}
 log = logging.getLogger("app")
 RECORD = DATA / "화면기록.txt"  # 지난 통화가 어땠는지 볼 수 있게 화면 제목과 결과만 적는다. 대화 글과 음성은 적지 않고, 켤 때마다 새로 쓴다
 
@@ -208,39 +195,22 @@ class App:
         self.wiki_answer = None
         self.paused = False
         self.thinking = False
-        self.speech = queue.Queue()
         self.brain = None  # 화면에서 AI를 고르기 전에는 없다
         self.ai = None
         self.ai_error = ""
         self.ai_busy = asyncio.Lock()
         self.first_unseen = 0.0
         self.media = None
-        self.stt = None
         saved = json.loads(SETTINGS.read_text("utf-8")) if SETTINGS.exists() else {}
         self.saved_ai = "claude-sonnet" if saved.get("ai") == "claude-haiku" else saved.get("ai")  # 예전 버전에서 고른 것. 같은 회사의 정해진 모델로 옮긴다
         # 새 버전 알림. state: ""(확인 전, 꺼짐) · latest · found · working · done · failed
         self.news = {"type": "update", "on": saved.get("update", True), "version": update.VERSION, "state": "", "tag": "", "notes": "", "error": ""}
         self.news_task = None
-        self.captures = {
-            s: Capture(s, self._on_speech, saved.get(s, {}).get("device"), saved.get(s, {}).get("enabled", True))
-            for s in WHO
-        }
+        self.ears = Ears(self._on_text, lambda: self.paused, saved)
+        self.captures = self.ears.captures
 
-    # ---------- 소리 → 글자 (별도 스레드) ----------
-    def _on_speech(self, source, audio):
-        if not self.paused:
-            self.speech.put((source, audio, time.monotonic()))
-
-    def _stt_loop(self):
-        while True:
-            source, audio, ended = self.speech.get()
-            try:
-                text, again = self.stt.listen(source, audio, ended)
-            except Exception:
-                log.exception("음성 인식 실패")
-                continue
-            if text:
-                self.loop.call_soon_threadsafe(self.add_line, source, text, ended, again)
+    def _on_text(self, source, text, again, ended):  # 받아쓰기 스레드에서 불린다
+        self.loop.call_soon_threadsafe(self.add_line, source, text, ended, again)
 
     def hear(self, who, text, again=False):
         """들은 말을 적는다. again이면 같은 사람의 앞줄을 합쳐서 다시 들은 것이라 그 줄을 대신한다. 새로 늘어난 말을 돌려준다."""
@@ -778,11 +748,8 @@ class App:
         choices = [name for name, _ in self.ai_choices()]
         # 대화를 외부로 보내는 AI는 사용자가 직접 골랐을 때만 쓴다
         name = self.saved_ai if self.saved_ai in choices else "local" if "local" in choices else None
-        self.stt, _ = await asyncio.gather(asyncio.to_thread(Transcriber), self.use_ai(name) if name else asyncio.sleep(0))
-        threading.Thread(target=self._stt_loop, daemon=True).start()
-        if listen:
-            for capture in self.captures.values():
-                capture.start()
+        await asyncio.gather(asyncio.to_thread(self.ears.load), self.use_ai(name) if name else asyncio.sleep(0))
+        self.ears.start(listen)
         if self.news["on"]:
             self.news_task = asyncio.create_task(self.look_for_update())
         return [asyncio.create_task(self.think_loop()), asyncio.create_task(self.status_loop())]
@@ -841,7 +808,7 @@ if __name__ == "__main__":
     if os.name == "nt":  # start.bat에는 한글을 넣지 않으므로 창 제목은 여기서 단다
         ctypes.windll.kernel32.SetConsoleTitleW("실행 창 - 닫으면 통화 사이드킥이 종료됩니다")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S")
-    for noisy in ("httpx", "httpx2", "faster_whisper", "primp", "ddgs"):
+    for noisy in ("httpx", "httpx2", "primp", "ddgs"):
         logging.getLogger(noisy).setLevel(logging.ERROR)
     try:
         asyncio.run(main(parser.parse_args()))

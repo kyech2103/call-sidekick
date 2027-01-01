@@ -9,10 +9,11 @@
 import threading
 import time
 import warnings
+from pathlib import Path
 
 import numpy as np
+import onnxruntime
 import soundcard as sc
-from faster_whisper.vad import get_vad_model
 
 RATE = 16000
 FRAME = 512  # Silero가 요구하는 프레임 크기 (32ms)
@@ -20,6 +21,28 @@ BLOCK = FRAME * 4  # 128ms씩 읽는다
 FRAME_SEC = FRAME / RATE
 
 warnings.filterwarnings("ignore", category=sc.SoundcardRuntimeWarning)
+
+
+class Voice:
+    """소리를 프레임마다 말소리일 확률로 바꾼다 (Silero VAD v6). faster-whisper 1.2.1이 부르던 방식 그대로다."""
+
+    CONTEXT = 64  # 앞 프레임의 끝을 이만큼 붙여서 본다
+
+    def __init__(self):
+        options = onnxruntime.SessionOptions()
+        options.inter_op_num_threads = options.intra_op_num_threads = 1
+        options.enable_cpu_mem_arena = False
+        options.log_severity_level = 4
+        path = Path(__file__).with_name("models") / "silero_vad_v6.onnx"
+        self.session = onnxruntime.InferenceSession(path, options, providers=["CPUExecutionProvider"])
+
+    def __call__(self, audio):
+        """audio의 마지막 CONTEXT개를 0으로 바꾼다. 원래부터 이랬고, 없애면 말을 자르는 곳이 조금 달라지므로 그대로 둔다."""
+        frames = audio.reshape(-1, FRAME)
+        frames[-1, -self.CONTEXT:] = 0
+        before = np.roll(frames[:, -self.CONTEXT:], 1, 0)
+        state = np.zeros((1, 1, 128), np.float32)
+        return self.session.run(None, {"input": np.concatenate([before, frames], 1), "h": state, "c": state})[0]
 
 
 class Segmenter:
@@ -35,7 +58,7 @@ class Segmenter:
     MAX_LEN = 6.0
 
     def __init__(self):
-        self.vad = get_vad_model()
+        self.vad = Voice()
         self.history = np.zeros(RATE, np.float32)  # VAD 워밍업용 직전 1초
         self.pre = np.zeros(0, np.float32)
         self._reset()

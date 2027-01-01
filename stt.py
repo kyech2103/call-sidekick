@@ -1,6 +1,7 @@
-"""한국어 음성 → 글자 (transcribe.cpp로 돌리는 Cohere Transcribe 2.0). 그래픽카드가 없으면 CPU로 한다."""
+"""한국어 음성 → 글자 (transcribe.cpp로 돌리는 Cohere Transcribe 2.0). 그래픽카드가 없으면 내장 그래픽과 CPU 중 빠른 것으로 한다."""
 import os
 import re
+import time
 from pathlib import Path
 
 import numpy as np
@@ -42,6 +43,13 @@ def graphics_card():
     return next((d for d in transcribe_cpp.backends() if d.device_type == "gpu" and d.memory_total > ROOM), None)
 
 
+def built_in_graphics():
+    """CPU에 붙은 내장 그래픽. 없거나 CPU만 쓰라고 했으면 None."""
+    if os.environ.get("CALL_SIDEKICK_STT_CPU") == "1":
+        return None
+    return next((d for d in transcribe_cpp.backends() if d.device_type == "igpu" and d.memory_total > ROOM), None)
+
+
 def download(cpu=False):
     repo, name = COHERE_CPU if cpu else COHERE
     path = FOLDER / name
@@ -67,6 +75,8 @@ class Transcriber:
             self.on_gpu = False
             self.together = 10
             self._load(download(cpu=True), self._cpu())
+        if not self.on_gpu and (built_in := built_in_graphics()):
+            self._use_if_faster(built_in)
         self.last = {}  # 화자 -> (소리, 글, 끝난 시각)
 
     @staticmethod
@@ -82,6 +92,22 @@ class Transcriber:
         else:
             self.session = self.model.session()
         self.session.run(np.zeros(RATE, np.float32), language="ko")  # 첫 실행은 준비 때문에 느리므로 미리 한 번 돌린다
+
+    def _pace(self):
+        began = time.perf_counter()
+        self.session.run(np.zeros(RATE * 2, np.float32), language="ko")
+        return time.perf_counter() - began
+
+    def _use_if_faster(self, device):
+        """내장 그래픽은 PC에 따라 CPU보다 빠르기도 느리기도 하다. 재어 보고 확실히 빠를 때만 쓴다. 모델 파일은 CPU와 같은 것이라 글도 같다."""
+        on_cpu, kept = self._pace(), (self.model, self.session)
+        try:
+            self._load(download(cpu=True), device)
+            self.on_gpu = self._pace() < on_cpu * 0.8
+        except transcribe_cpp.errors.TranscribeError as e:
+            print(f"내장 그래픽으로 음성 인식을 시작하지 못해 CPU로 합니다: {e!r}", flush=True)
+        if not self.on_gpu:
+            self.model, self.session = kept
 
     def listen(self, source, audio, ended):
         """(글, 앞줄을 대신하는지). 말을 짧게 끊어 들으면 "자바 버전"이 "잡아 버전"이 된다.

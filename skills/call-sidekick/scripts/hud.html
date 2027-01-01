@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>비서 작업 보드 (공유하지 않는 창)</title>
+<style>
+  :root{--bg:#0f1216;--panel:#181c22;--card:#12161b;--line:#2a313b;--text:#f1f3f5;--dim:#96a0ad;--accent:#ffb84d;--ok:#3fb950;--bad:#f85149;--info:#58a6ff;--purple:#bc8cff;--gold:#d29922}
+  *{box-sizing:border-box;margin:0} body{background:var(--bg);color:var(--text);font:14px/1.5 "Pretendard","Malgun Gothic",sans-serif;padding:14px;height:100vh;display:grid;grid-template-rows:auto auto 1fr;gap:10px}
+  header{display:flex;align-items:center;gap:10px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:9px 14px;flex-wrap:wrap}
+  #err-banner{display:none;background:#451a1a;border:1px solid var(--bad);color:#ffb4ae;border-radius:8px;padding:7px 12px;font-size:13px}
+  .dot{width:10px;height:10px;border-radius:50%;background:var(--dim)} .dot.ok{background:var(--ok)} .dot.paused{background:var(--accent)} .dot.err{background:var(--bad)}
+  h1{font-size:15px;font-weight:700} .pill{font-size:11px;padding:2px 8px;border-radius:12px;background:#232a34;color:var(--info);border:1px solid var(--line)}
+  #goal{color:var(--accent);font-weight:600;flex:1;min-width:140px} #idle{font-size:12px;color:var(--dim);white-space:nowrap}
+  .meters{display:flex;gap:10px;align-items:center;font-size:12px;color:var(--dim)}
+  .bar{width:56px;height:6px;background:var(--line);border-radius:3px;overflow:hidden;display:inline-block;vertical-align:middle;margin-left:4px}
+  .bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+  button{background:#242b35;color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 10px;cursor:pointer;font:inherit;font-size:12px}
+  button:hover{border-color:var(--dim)} button.primary{background:var(--accent);color:#111;border-color:var(--accent);font-weight:700} button.danger{color:#ff948d}
+  main{grid-row:3;display:grid;grid-template-columns:2.3fr 1fr;gap:12px;min-height:0}
+  section{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;min-height:0;overflow:hidden}
+  h2{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--dim)}
+  .scroll{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding-right:4px}
+  .bcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+  .bcard.running{border-color:var(--accent)} .bcard.done{border-color:#264d32} .bcard.cancelled{opacity:.55} .bcard.failed{border-color:#5c2626}
+  .bhead{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+  .badge{font-size:11px;padding:1px 7px;border-radius:5px;background:#242a33;font-weight:700}
+  .running .badge{background:var(--accent);color:#111} .done .badge{background:var(--ok);color:#111} .failed .badge{background:var(--bad);color:#fff} .cancelled .badge{background:#444;color:#ccc}
+  .bhead b{font-size:17px} .bhead small{color:var(--dim);margin-left:auto;white-space:nowrap}
+  .headline{font-size:19px;font-weight:700;line-height:1.4;color:var(--accent);margin-bottom:9px}
+  .notes{font-size:13px;color:#d2b8ff;margin-bottom:8px} .waiting{color:var(--dim);font-size:14px}
+  .btable{width:100%;border-collapse:collapse;font-size:15px} .btable th,.btable td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+  .btable th{color:var(--info);font-weight:600;background:#171c23} .btable tr.total td{font-weight:700;color:var(--accent);border-top:2px solid var(--accent);border-bottom:0}
+  .chk{list-style:none;padding:0;display:flex;flex-direction:column;gap:5px;font-size:15px}
+  .slinks{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px} .slinks a{font-size:12px;color:var(--info);text-decoration:none;background:#1b2430;border:1px solid #2c3e52;padding:2px 8px;border-radius:12px}
+  .slinks a:hover{border-color:var(--info)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px} .chip{background:#242a33;border:1px solid var(--line);border-radius:12px;padding:2px 8px;font-size:12px;color:#ffd591}
+  .chip.dec{color:#7ee787;border-color:#264d32}
+  .fact{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);font-size:12px} .fact b{color:var(--info);white-space:nowrap}
+  .fact a{color:var(--info);text-decoration:none}
+  .line{padding:5px 8px;border-radius:6px;background:var(--card);border-left:3px solid transparent;font-size:13px}
+  .line.wake_agent{border-left-color:var(--info)} .line.update_running{border-left-color:var(--purple)} .line.remember{border-left-color:var(--gold)} .line.cancel{border-left-color:var(--bad)}
+  .line small{color:var(--dim);margin-right:6px} .empty{color:var(--dim);font-size:13px}
+</style></head><body>
+<header>
+  <span id="dot" class="dot"></span>
+  <h1>Call Sidekick</h1>
+  <span id="gate" class="pill">-</span>
+  <span id="lease" class="pill" style="display:none"></span>
+  <div id="goal">통화를 듣고 있습니다</div>
+  <span id="idle"></span>
+  <div class="meters">
+    <span>상대<span class="bar"><i id="b-others"></i></span></span>
+    <span>나<span class="bar"><i id="b-me"></i></span></span>
+  </div>
+  <button id="flush" class="primary">지금 처리 (<span id="pend">0</span>)</button>
+  <button id="pause">일시정지</button>
+  <button id="stop" class="danger">종료</button>
+</header>
+<div id="err-banner"></div>
+<main>
+  <section>
+    <h2>비서가 하는 일</h2>
+    <div id="cards" class="scroll"></div>
+  </section>
+  <section>
+    <h2>공유 메모리 (제약 · 합의 · 사실)</h2>
+    <div id="constraints" class="chips"></div>
+    <div id="facts" class="scroll" style="max-height:28%"></div>
+    <h2>실시간 전사 (메모리 전용 · 파랑=작업 · 보라=수정 · 금색=기억 · 빨강=취소)</h2>
+    <div id="lines" class="scroll"></div>
+  </section>
+</main>
+<script>
+const TOKEN = new URLSearchParams(location.search).get('token') || '';
+const $ = s => document.querySelector(s);
+let paused = false;
+function esc(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function safeUrl(u){ return /^https?:\/\//i.test(String(u||'')) ? String(u) : ''; }
+async function post(path, body){
+  await fetch(path, {method:'POST', headers:{'Content-Type':'application/json','Authorization':'Bearer '+TOKEN,'X-Call-Sidekick':'1'}, body:JSON.stringify(body||{})});
+}
+$('#flush').onclick = () => post('/flush');
+$('#pause').onclick = () => post(paused ? '/resume' : '/pause');
+$('#stop').onclick = () => { if (confirm('실시간 음성 비서를 종료할까요?')) post('/stop'); };
+function fmtIdle(sec){ if (sec==null) return ''; const m=Math.floor(sec/60), s=Math.floor(sec%60); return `자동종료 ${m}:${String(s).padStart(2,'0')}`; }
+
+function renderCard(c){
+  const p = c.payload || {};
+  const head = p.headline ? `<div class="headline">${esc(p.headline)}</div>` : '';
+  const notes = (c.notes||[]).length ? `<div class="notes">추가 조건: ${c.notes.map(esc).join(' · ')}</div>` : '';
+  const body = renderCardBody(c);
+  const wait = c.status==='running' && !head && !body ? '<div class="waiting">조사하고 있습니다. 결과가 나오면 바로 여기에 표시됩니다.</div>' : '';
+  return head + notes + body + wait;
+}
+function fmtAgo(c){ if (c.status!=='running' || !c.started) return c.updated; const s=Math.max(0,Math.floor(Date.now()/1000-c.started)); return s<60 ? `${s}초째` : `${Math.floor(s/60)}분 ${s%60}초째`; }
+
+function renderCardBody(c){
+  const p = c.payload || {};
+  if (c.card_type === 'table' && Array.isArray(p.headers)) {
+    const th = p.headers.map(h=>`<th>${esc(h)}</th>`).join('');
+    const tr = (p.rows||[]).map(r=>`<tr>${(Array.isArray(r)?r:[]).map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+    return `<table class="btable"><thead><tr>${th}</tr></thead><tbody>${tr}</tbody></table>`;
+  }
+  if (c.card_type === 'calc' && Array.isArray(p.items)) {
+    const tr = p.items.map(i=>`<tr><td>${esc(i.label)}</td><td><b>${esc(i.value)}</b></td><td style="color:var(--dim)">${esc(i.note||'')}</td></tr>`).join('');
+    const tot = p.total ? `<tr class="total"><td>합계</td><td colspan="2">${esc(p.total)}</td></tr>` : '';
+    return `<table class="btable"><tbody>${tr}${tot}</tbody></table>`;
+  }
+  if (c.card_type === 'checklist' && Array.isArray(p.items)) {
+    const icon = s => s==='ok'?'✅':s==='warn'?'⚠️':'⬜';
+    return `<ul class="chk">${p.items.map(i=>`<li>${icon(i.status)} ${esc(i.text)}</li>`).join('')}</ul>`;
+  }
+  if (c.card_type === 'links' && Array.isArray(p.items)) {
+    return `<div class="slinks">${p.items.map(i=>safeUrl(i.url)?`<a href="${esc(safeUrl(i.url))}" target="_blank" rel="noopener">${esc(i.title||i.url)}</a>`:'').join('')}</div>`;
+  }
+  if (Array.isArray(p.bullets)) {
+    return `<ul class="chk">${p.bullets.map(b=>`<li>• ${esc(b)}</li>`).join('')}</ul>`;
+  }
+  return p.text ? `<div style="font-size:15px;white-space:pre-wrap">${esc(p.text)}</div>` : '';
+}
+
+function render(st){
+  paused = st.paused;
+  const errs = [];
+  if (st.error) errs.push(st.error);
+  for (const [k, label] of [['others','상대 음성'],['me','내 마이크']]) {
+    if (st.sources && st.sources[k] && st.sources[k].error) errs.push(`${label}: ${st.sources[k].error}`);
+  }
+  const eb = $('#err-banner');
+  eb.style.display = errs.length ? 'block' : 'none';
+  eb.textContent = errs.join(' | ');
+  $('#dot').className = 'dot ' + (errs.length ? 'err' : st.paused ? 'paused' : st.ready ? 'ok' : '');
+  const gEl = $('#gate');
+  gEl.textContent = (st.gate_label || st.gate_mode) + (st.gate_usage && st.gate_usage.calls ? ` (${st.gate_usage.calls}회)` : '');
+  gEl.title = st.gate_usage ? `입력 ${st.gate_usage.input} / 캐시 ${st.gate_usage.cached} / 출력 ${st.gate_usage.output}` : '';
+  const lease = st.memory && st.memory.lease;
+  $('#lease').style.display = lease ? 'inline-block' : 'none';
+  if (lease) $('#lease').textContent = `브라우저 사용중: ${lease.holder}`;
+  $('#pause').textContent = st.paused ? '다시 듣기' : '일시정지';
+  $('#pend').textContent = st.pending;
+  $('#idle').textContent = fmtIdle(st.idle_left_sec);
+  $('#goal').textContent = (st.memory && st.memory.goal) || (st.paused ? '일시정지됨' : '통화를 듣고 있습니다');
+  if (st.sources) {
+    for (const k of ['me','others']) {
+      const lv = (st.sources[k] && st.sources[k].level) || 0;
+      $('#b-'+k).style.width = Math.min(100, Math.sqrt(lv) * 240) + '%';
+    }
+  }
+  if (!st.memory) return;
+  const cChips = (st.memory.constraints||[]).map(c=>`<span class="chip">📌 ${esc(c)}</span>`);
+  const dChips = (st.memory.decisions||[]).map(d=>`<span class="chip dec">✓ ${esc(d)}</span>`);
+  $('#constraints').innerHTML = cChips.concat(dChips).join('') || '<span class="empty">등록된 제약·합의 없음</span>';
+  const facts = (st.memory.facts||[]).slice().reverse();
+  $('#facts').innerHTML = facts.map(f=>{
+    const u = safeUrl(f.url);
+    return `<div class="fact"><b>${esc(f.key)}</b><span>${esc(f.value)}${u?` <a href="${esc(u)}" target="_blank" rel="noopener">↗</a>`:''}</span></div>`;
+  }).join('') || '<span class="empty">검증된 사실이 누적됩니다.</span>';
+  // 진행 중과 완료를 위에, 취소·실패는 아래에
+  const low = c => c.status==='cancelled' || c.status==='failed' ? 1 : 0;
+  const cards = (st.memory.cards||[]).slice().reverse().sort((a,b)=>low(a)-low(b));
+  $('#cards').innerHTML = cards.map(c=>{
+    const stLabel = {running:'진행중',done:'완료',cancelled:'취소됨',failed:'실패'}[c.status] || c.status;
+    const srcs = (c.sources||[]).map(s=>safeUrl(s.url)?`<a href="${esc(safeUrl(s.url))}" target="_blank" rel="noopener">${esc(s.title||s.url)}</a>`:'').join('');
+    return `<div class="bcard ${esc(c.status)}"><div class="bhead"><span class="badge">${esc(stLabel)}</span><b>${esc(c.title)}</b><small${c.status==='running'&&c.started?` data-started="${Number(c.started)}"`:''}>${esc(fmtAgo(c))}</small></div>${c.status==='cancelled'?'':renderCard(c)}${srcs?`<div class="slinks">${srcs}</div>`:''}</div>`;
+  }).join('') || '<span class="empty">대화가 시작되면 비교표·계산표·요약 카드가 여기에 실시간으로 표시됩니다.</span>';
+  const el = $('#lines');
+  const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
+  el.innerHTML = (st.recent||[]).map(i=>`<div class="line ${esc(i.kind)}"><small>${esc(i.ts)} ${esc(i.who)}</small>${esc(i.text)}</div>`).join('') || '<span class="empty">실시간 자막 대기 중...</span>';
+  if (atBottom) el.scrollTop = el.scrollHeight;
+}
+
+const es = new EventSource('/events?token=' + encodeURIComponent(TOKEN));
+es.onmessage = e => { try { render(JSON.parse(e.data)); } catch {} };
+es.onerror = () => { $('#dot').className = 'dot err'; };
+setInterval(()=>document.querySelectorAll('[data-started]').forEach(e=>{ e.textContent = fmtAgo({status:'running', started:Number(e.dataset.started)}); }), 1000);
+// 음량 막대 전용 경량 폴링 (유휴 워치독을 리셋하지 않음)
+setInterval(async ()=>{
+  try {
+    const r = await fetch('/status?meters=1', {headers:{'Authorization':'Bearer '+TOKEN}});
+    if (!r.ok) return;
+    const st = await r.json();
+    $('#idle').textContent = fmtIdle(st.idle_left_sec);
+    for (const k of ['me','others']) {
+      const lv = (st.sources[k] && st.sources[k].level) || 0;
+      $('#b-'+k).style.width = Math.min(100, Math.sqrt(lv) * 240) + '%';
+    }
+  } catch {}
+}, 1200);
+</script></body></html>

@@ -13,7 +13,20 @@ import aiohttp
 
 log = logging.getLogger("sidekick")
 
-MY_WORDS = Path.home() / ".call-sidekick" / "words.txt"  # 쓰는 사람이 설정 창에서 적는 말
+DATA = Path.home() / ".call-sidekick"  # 짧은 경로여야 한다. 윈도우 260자 제한에 걸리면 DLL이 안 열린다
+
+
+def locate(variable, *places):
+    """환경 변수로 지정한 곳, 없으면 places 중 실제로 있는 첫 번째 곳."""
+    if os.environ.get(variable):
+        return os.environ[variable]
+    return str(next((p for p in places if Path(p).exists()), places[0]))
+
+
+SERVER_EXE = locate("CALL_SIDEKICK_LLAMA", DATA / "llama.cpp" / "llama-server.exe", r"C:\llm\llama.cpp\llama-server.exe")
+MODEL = locate("CALL_SIDEKICK_MODEL", DATA / "gemma-4-12b-it-Q4_K_M.gguf", r"C:\models\gemma-4-12b-it-GGUF\gemma-4-12b-it-Q4_K_M.gguf")
+
+MY_WORDS = DATA / "words.txt"  # 쓰는 사람이 설정 창에서 적는 말
 WORDS = [Path(__file__).with_name("words.txt"), MY_WORDS]
 
 SYSTEM = """너는 친구들의 음성 통화를 듣고, 그 얘기를 모르는 사람도 따라오도록 화면에 띄울 자료를 고르는 도우미다.
