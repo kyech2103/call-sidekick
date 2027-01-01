@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills" / "call-sidekick" / "scripts"))
+import gate as gates  # noqa: E402
 import voice_feed  # noqa: E402
 
 RUN = "- {id} (gen=1, running, topic={topic}): {title}"
@@ -177,12 +178,14 @@ def main():
     p.add_argument("--unseen", action="store_true", help="지시문을 고칠 때 보지 않은 문항으로 채점")
     p.add_argument("--agent")
     args = p.parse_args()
-    exe, model = voice_feed.default_llama_paths()
     repo = Path(__file__).resolve().parents[1]
+    sys.path.insert(0, str(repo))
+    from brain import MODEL, SERVER_EXE
+
     if args.agent:
-        gate = voice_feed.AgentGate(args.agent, repo=repo, words=voice_feed.load_words(repo))
+        gate = gates.AgentGate(args.agent, repo=repo, words=voice_feed.load_words(repo))
     else:
-        gate = voice_feed.LocalGate(exe=exe, model=model, words=voice_feed.load_words(repo))
+        gate = gates.LocalGate(exe=SERVER_EXE, model=MODEL, words=voice_feed.load_words(repo))
     takes_prior = "prior" in inspect.signature(gate.classify).parameters and not args.no_prior
     gate.start()
     cases = UNSEEN + SPOKEN_UNSEEN if args.unseen else CASES + SPOKEN
@@ -212,7 +215,7 @@ def main():
         for prior, cards, said, want, word in rests:
             batch = [line(i + 50, t) for i, t in enumerate(said)]
             d = gate.classify(cards, batch, prior=[line(i, t) for i, t in enumerate(prior)])
-            more = voice_feed.leftover(d, batch)
+            more = gates.leftover(d, batch)
             ok = d["action"] in want and (any(w in more[0]["text"] for w in ([word] if isinstance(word, str) else word)) if word and more else not (word or more))
             rests_ok += ok
             if args.v and not ok:

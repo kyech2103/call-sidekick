@@ -125,10 +125,10 @@ ZIP으로 받아도 돌아가지만, `git clone`으로 받아야 새 버전을 �
 | 하는 일 | 모델 | 크기 | 받는 법 | 라이선스 |
 |---|---|---|---|---|
 | 말을 글자로 (GPU) | [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) ([Q8_0 파일](https://huggingface.co/handy-computer/cohere-transcribe-2.0-gguf)) | 2.4GB | 처음 켤 때 자동 | Apache 2.0 |
-| 말을 글자로 (CPU · 저사양) | [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (`Q4_K_M`, RAM ~1.0GB) | 1.3GB | GPU 없을 때 자동 (`CALL_SIDEKICK_STT_CPU=1` 강제 가능) | Apache 2.0 |
+| 말을 글자로 (내장 그래픽 · CPU) | [Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0) (`Q4_K_M`, RAM ~1.0GB) | 1.3GB | 그래픽카드가 없을 때 자동 (`CALL_SIDEKICK_STT_CPU=1`이면 CPU만 씀) | Apache 2.0 |
 | 주제 판단 (로컬 AI를 쓸 때만) | [Gemma 4 12B](https://huggingface.co/unsloth/gemma-4-12b-it-GGUF) Q4_K_M | 7.1GB | `install-local-ai.bat` | Apache 2.0 |
 
-모델은 `내 사용자 폴더\.call-sidekick`에 저장됩니다. 음성 모델은 그래픽카드 없이도 돌아갑니다. 4초짜리 말을 받아쓰는 데 CPU(라이젠 7 9800X3D)로 0.5초, 그래픽카드(RTX 5070 Ti)로 0.1초 걸렸습니다.
+모델은 `내 사용자 폴더\.call-sidekick`에 저장됩니다. 음성 모델은 그래픽카드 없이도 돌아갑니다. 4초짜리 말을 받아쓰는 데 CPU(라이젠 7 9800X3D)로 0.5초, 그래픽카드(RTX 5070 Ti)로 0.1초 걸렸습니다. 그래픽카드가 없으면 켤 때 내장 그래픽과 CPU를 재어 빠른 쪽을 씁니다. 노트북(i5-1335U)에서는 한 번 받아쓰는 시간이 1.3초에서 0.5초로 줄고 글은 같았습니다. 대신 켜는 데 2.5초, 메모리는 0.1GB쯤 더 듭니다.
 
 ### AI에게 설치 맡기기
 
@@ -209,7 +209,8 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 
 | 파일 | 하는 일 | 쓴 도구 |
 |---|---|---|
-| `audio.py` | 스피커와 마이크 소리를 말 단위로 자름 | SoundCard, Silero VAD |
+| `ears.py` | 소리 자르기와 받아쓰기를 이어 줌. 앱과 총무 스킬이 같이 씀 | |
+| `audio.py` | 스피커와 마이크 소리를 말 단위로 자름 | SoundCard, Silero VAD (`models/`에 들어 있음, MIT) |
 | `stt.py` | 말을 글자로 | transcribe.cpp, Cohere Transcribe 2.0 |
 | `brain.py` | 로컬 AI로 주제 판단, 검색어와 설명 작성 | llama.cpp, Gemma 4 12B |
 | `agent.py` | 에이전트에게 토큰을 아껴 묻기 | Claude Code, 코덱스, 안티그래비티 |
@@ -222,7 +223,7 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 | `words.txt` | 자주 쓰는 은어와 줄임말 | |
 | `install_local_ai.py` | 로컬 AI에 필요한 것 받기 | |
 | `install-skill.bat` / `install_skill.py` | 총무 스킬 가상환경·`repo.txt`·교차점 자동 연결 | |
-| `skills/call-sidekick/` | 실시간 음성 총무 스킬 (`SKILL.md`, `voice_feed.py`, `sidekick.py`, `stage.py`, `live.py`, `live.mjs`, `references/`, `recipes/`) | |
+| `skills/call-sidekick/` | 실시간 음성 총무 스킬 (`SKILL.md`, `voice_feed.py`(시작과 종료), `gate.py`(5분류 판별), `runtime.py`(들은 말과 작업 카드), `server.py`와 `hud.html`(작업 보드), `sidekick.py`, `stage.py`, `live.py`, `live.mjs`, `references/`, `recipes/`) | |
 
 ### 정확도
 
@@ -256,6 +257,9 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 - `test_update.py`: 새 버전을 알리고 받는 것과, 고친 파일이 있으면 멈추는 것
 - `test_bat.py`: 배치 파일에 한글이 없는지. 있으면 가끔 설치가 실패함
 - `test_agent.py`: 에이전트의 답 읽기와 토큰 아끼는 규칙
+- `test_ears.py`: 앱과 스킬이 같이 쓰는 듣기 연결부
+- `test_stt_device.py`: 받아쓰기에 그래픽카드, 내장 그래픽, CPU 중 무엇을 쓸지 고르는 규칙
+- `baseline.py 결과.json`: 말 자르기와 받아쓰기의 속도와 결과를 재어 둠. `--compare 전.json 후.json`으로 바꾸기 전과 뒤를 비교
 - `test_call_sidekick.py`: Call Sidekick 런타임(보안/Bearer 토큰/CSRF, 유휴 워치독, 5분류 게이트/쿨다운/협업·소유자 모드, 바이템포럴 RAM 원장, `gen_id` 409 폐기, `browser_lease`, SSE 브리핑 카드, `sidekick.py` CLI)
 - `check_gate.py [--unseen] [-v] [--agent claude-haiku]`: 1단 게이트가 요청·잡담·취소를 얼마나 잘 가리는지 실제 로컬 Gemma로 채점 (토큰 0원, 1분)
 - `check_agent.py`: 에이전트 방식의 질문 횟수와 토큰 측정 (기본은 로컬 AI가 대역이라 한도를 쓰지 않음)
@@ -270,7 +274,7 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 - `replay.py 녹음파일 시작분 길이분`: 실제 통화 녹음으로 시험
 - `run_ui_only.py`와 `say.py "대사"`: 소리 없이 화면만 시험
 
-`play.py`와 `check_speech.py`가 쓰는 `tests/wav/`의 음성은 저장소에 없습니다. 16kHz 모노 WAV를 `1.wav`, `2.wav`처럼 직접 넣으면 됩니다.
+`play.py`, `check_speech.py`, `baseline.py`가 쓰는 `tests/wav/`의 음성은 저장소에 없습니다. 16kHz 모노 WAV를 `1.wav`, `2.wav`처럼 직접 넣으면 됩니다.
 
 ## 에이전트 스킬: 범용 실시간 음성 작업 비서 (`call-sidekick` v2)
 
@@ -278,7 +282,7 @@ llama.cpp나 Gemma가 이미 다른 곳에 있다면 환경 변수 `CALL_SIDEKIC
 
 단순 자료화면 대신, 통화 참여자 전원(나+친구들)의 음성을 들으며 **쇼핑·PC 부품·게임·여행·일정·회의 등 어떤 도메인이든 능동적으로 조사·비교·계산·브라우저 조작을 병렬 수행하고 SSE 브리핑 보드와 브라우저로 공유**해야 할 때 AI 에이전트(안티그래비티 등) 스킬로 따로 켤 수 있습니다.
 
-- **위치:** `skills/call-sidekick/` (`SKILL.md`, `references/setup.md`, `scripts/voice_feed.py`, `scripts/sidekick.py`, `scripts/stage.py`, `scripts/live.py`, `scripts/live.mjs`, 선택적 플러그인 `recipes/naver_map.mjs`)
+- **위치:** `skills/call-sidekick/` (`SKILL.md`, `references/setup.md`, `scripts/voice_feed.py`, `scripts/gate.py`, `scripts/runtime.py`, `scripts/server.py`, `scripts/hud.html`, `scripts/sidekick.py`, `scripts/stage.py`, `scripts/live.py`, `scripts/live.mjs`, 선택적 플러그인 `recipes/naver_map.mjs`)
 
 ```mermaid
 flowchart TD
@@ -303,7 +307,7 @@ flowchart TD
   - 게이트 모델이 멈추면 규칙 기반 판단으로 자동 전환합니다. 사양별 설정과 문제 해결은 `references/setup.md`에 있습니다.
 - **사양별 3단계 게이트 (`--gate auto|local|agent|heuristic`):**
   - **고사양 PC (`local`, 12~16GB VRAM):** `audio.py` + `stt.py`(Cohere Transcribe 2.0)와 로컬 **Gemma 4 12B**(`llama-server`)를 1단 게이트로 써서 게이트 토큰 0원으로 `IGNORE` / `REMEMBER`(자동 기록) / `UPDATE_RUNNING` / `WAKE_AGENT` / `CANCEL` 5분류 수행.
-  - **저사양 PC · 노트북 (`agent`, VRAM 0GB):** 로컬 모델이 없으면 CPU Cohere 2.0 `Q4_K_M`(1.34GB RAM, 코어 절반 최대 4스레드; `CALL_SIDEKICK_STT_CPU=1` 강제 가능)과 `agent.py` + `Saver` 프리필터로 **`antigravity` (Gemini Helium Low, 영구 `stream-json` 캐시 세션)** → `claude-haiku` → `codex` 순으로 자동 연결(단일 구독만으로 동작, 한도·로그인 오류 시 30초간 화행 휴리스틱 폴백). `--gate-agent`로 직접 지정 가능.
+  - **저사양 PC · 노트북 (`agent`, VRAM 0GB):** 로컬 모델이 없으면 Cohere 2.0 `Q4_K_M`(1.34GB RAM, 내장 그래픽과 CPU 중 빠른 쪽; CPU는 코어 절반 최대 4스레드, `CALL_SIDEKICK_STT_CPU=1`이면 CPU만)과 `agent.py` + `Saver` 프리필터로 **`antigravity` (Gemini Helium Low, 영구 `stream-json` 캐시 세션)** → `claude-haiku` → `codex` 순으로 자동 연결(단일 구독만으로 동작, 한도·로그인 오류 시 30초간 화행 휴리스틱 폴백). `--gate-agent`로 직접 지정 가능.
   - **초경량 (`heuristic`, VRAM 0GB · 게이트 0토큰):** 도메인 무관 화행 규칙 + HUD `[지금 처리]` 버튼만으로 동작.
 - **2단계 총무 본체(일하는 AI) 모델 · 노력 수준:** **Claude Code** `Sonnet (Low)`, **Antigravity** `Gemini Helium (Medium)`, **Codex** 가벼운 모델 `(Medium)`. 워커도 메인과 같은 모델을 씁니다. `High` 이상이나 `Orchestrator`는 말이 들어올 때마다 느려지고 한도를 빨리 써서 권하지 않습니다. 듣는 AI(1단 게이트)는 코드에 정해져 있습니다: `Claude Haiku (Medium)` · `Gemini Helium (Low)` · 코덱스 기본 모델 `(Low)`.
   - 메인은 얇은 오케스트레이터로 귀를 열어 둔 채 `self` 서브에이전트를 병렬 실행하며, 카드별 `gen_id`(구결과 409 폐기)와 1슬롯 `browser_lease` 락으로 동시성 충돌을 막습니다.

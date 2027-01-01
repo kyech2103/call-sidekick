@@ -26,7 +26,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "skills" / "call-sidekick" / "scripts"
 sys.path.insert(0, str(SCRIPTS))
-import voice_feed  # noqa: E402
+import gate as gates  # noqa: E402
+import runtime  # noqa: E402
 
 
 def http_req(url, method="GET", body=None, headers=None, timeout=5):
@@ -92,18 +93,18 @@ def start_mock_gate(responder):
 
 
 def test_heuristic_domain_agnostic_and_bitemporal_and_lease():
-    assert voice_feed.classify_heuristic("어디 가?") == "chatter"
-    assert voice_feed.classify_heuristic("얼마?") == "chatter"
-    assert voice_feed.classify_heuristic("5070 Ti랑 9070 XT 실성능 차이 얼마야?") == "wake_agent"
-    assert voice_feed.classify_heuristic("롤 이번 패치 너프 내용 진짜야?") == "wake_agent"
-    assert voice_feed.classify_heuristic("회의 다음 주 화요일로 확정하자") == "remember"
-    assert voice_feed.classify_heuristic("잠깐 멈춰 봐") == "cancel"
-    assert voice_feed.classify_heuristic("잠깐 그거 취소해") == "cancel"
-    assert voice_feed.classify_heuristic("그거 취소해 줘") == "cancel"
-    assert voice_feed.classify_heuristic("방금 거 취소") == "cancel"
-    assert voice_feed.classify_heuristic("비행기 예약 취소 수수료가 얼마인지 알아봐 줘") == "wake_agent"
+    assert gates.classify_heuristic("어디 가?") == "chatter"
+    assert gates.classify_heuristic("얼마?") == "chatter"
+    assert gates.classify_heuristic("5070 Ti랑 9070 XT 실성능 차이 얼마야?") == "wake_agent"
+    assert gates.classify_heuristic("롤 이번 패치 너프 내용 진짜야?") == "wake_agent"
+    assert gates.classify_heuristic("회의 다음 주 화요일로 확정하자") == "remember"
+    assert gates.classify_heuristic("잠깐 멈춰 봐") == "cancel"
+    assert gates.classify_heuristic("잠깐 그거 취소해") == "cancel"
+    assert gates.classify_heuristic("그거 취소해 줘") == "cancel"
+    assert gates.classify_heuristic("방금 거 취소") == "cancel"
+    assert gates.classify_heuristic("비행기 예약 취소 수수료가 얼마인지 알아봐 줘") == "wake_agent"
 
-    rt = voice_feed.SessionRuntime(gate_mode="heuristic", batch_chars=80, stale_sec=0.35)
+    rt = runtime.SessionRuntime(gate_mode="heuristic", batch_chars=80, stale_sec=0.35)
     rt.update_memory("fact", {"key": "예산", "value": "100만원"})
     rt.push("나", "응응")
     rt.update_memory("fact", {"key": "예산", "value": "130만원", "url": "https://example.com"})
@@ -138,7 +139,7 @@ def test_heuristic_domain_agnostic_and_bitemporal_and_lease():
     assert rt.lease_release(l3["lease_id"])["released"] is True
 
     long_chatter = "오늘 날씨가 꽤 선선해서 한강공원으로 산책하기 정말 좋네 바람도 시원하고 하늘도 맑아서 기분이 너무 좋아졌다"
-    solid_len = len(voice_feed.SOLID.findall(long_chatter))
+    solid_len = len(gates.SOLID.findall(long_chatter))
     assert 45 <= solid_len < 80
     seq_now = rt.push("상대", long_chatter)
     res_stale = rt.wait(after=seq_now - 1, timeout=1.5, debounce=0.05)
@@ -368,7 +369,7 @@ def test_local_gate_collaboration_and_owner_only_and_sse_cli():
 def test_gate_mode_does_not_wake_on_chatter():
     chatter = "오늘 날씨가 꽤 선선해서 한강공원으로 산책하기 정말 좋네 바람도 시원하고 하늘도 맑아서 기분이 너무 좋아졌다"
     ignore = {"action": "IGNORE", "target_card_id": "", "topic_key": "", "summary": "", "task": "", "confidence": 0.9}
-    rt = voice_feed.SessionRuntime(gate_mode="local", stale_sec=0.3)
+    rt = runtime.SessionRuntime(gate_mode="local", stale_sec=0.3)
     for _ in range(20):
         rt.push("상대", chatter)
         batch, _cards = rt.get_unclassified(0)
@@ -399,12 +400,12 @@ def test_gate_mode_does_not_wake_on_chatter():
     assert rt.wait(after=before, timeout=2.0, debounce=0.05)["reason"] == "stale_batch"
 
     # 데몬이 다시 시작돼 번호가 처음부터여도 듣는다
-    fresh = voice_feed.SessionRuntime(gate_mode="heuristic")
+    fresh = runtime.SessionRuntime(gate_mode="heuristic")
     fresh.push("나", "환율 찾아봐 줘")
     assert fresh.wait(after=57, timeout=1.0, debounce=0.05)["reason"] == "wake_agent"
 
     # 기다리기만 하는 것은 활동으로 치지 않는다
-    idle = voice_feed.SessionRuntime(gate_mode="local")
+    idle = runtime.SessionRuntime(gate_mode="local")
     idle.last_active -= 100
     seen = idle.last_active
     idle.wait(after=0, timeout=0.05)
@@ -413,7 +414,7 @@ def test_gate_mode_does_not_wake_on_chatter():
 
 def test_requests_are_not_lost_and_banter_is_not_control():
     d = {"action": "WAKE_AGENT", "target_card_id": "", "topic_key": "", "summary": "", "task": "", "confidence": 0.95}
-    rt = voice_feed.SessionRuntime(gate_mode="local")
+    rt = runtime.SessionRuntime(gate_mode="local")
 
     def say(text, **decision):
         rt.push("상대", text)
@@ -446,7 +447,7 @@ def test_requests_are_not_lost_and_banter_is_not_control():
     assert res["reason"] == "cancel" and res["target_card_id"] == "" and rt.cards["a1"]["status"] == "running"
 
     # 할 일이 없을 때 친구끼리 하는 말은 비서를 깨우지 않는다
-    quiet = voice_feed.SessionRuntime(gate_mode="local")
+    quiet = runtime.SessionRuntime(gate_mode="local")
     for text in ("야 그만해 진짜 웃겨 죽겠네", "나 어제 예약 취소해 버렸어", "한 판 다시 시작하자"):
         quiet.push("상대", text)
         assert quiet.items[-1]["kind"] == "pending", text
@@ -460,7 +461,7 @@ def test_requests_are_not_lost_and_banter_is_not_control():
 
 
 def test_grown_lines_and_two_requests_in_one_breath():
-    cut = voice_feed.new_part
+    cut = runtime.new_part
     assert cut("", "숙소 찾아줘") == ("", "숙소 찾아줘")
     assert cut("오후로 바꿔줘", "오후로 바꿔 줘. 렌터카도 알아봐줘") == ("오후로 바꿔 줘.", "렌터카도 알아봐줘")
     assert cut("오후로 바꿔줘", "오후로 바꿔 줘.")[1] == ""
@@ -485,8 +486,8 @@ def test_grown_lines_and_two_requests_in_one_breath():
         def close(self):
             pass
 
-    rt = voice_feed.SessionRuntime(gate_mode="local")
-    threading.Thread(target=voice_feed.run_gate_loop, args=(rt, Gate()), daemon=True).start()
+    rt = runtime.SessionRuntime(gate_mode="local")
+    threading.Thread(target=gates.run_gate_loop, args=(rt, Gate()), daemon=True).start()
 
     def say(text, again=False):
         rt.push("상대", text, again=again)
@@ -511,7 +512,7 @@ def test_grown_lines_and_two_requests_in_one_breath():
 
 def test_condition_changes_and_silent_workers():
     base = {"action": "WAKE_AGENT", "target_card_id": "", "topic_key": "", "summary": "", "task": "", "confidence": 0.95}
-    rt = voice_feed.SessionRuntime(gate_mode="local")
+    rt = runtime.SessionRuntime(gate_mode="local")
 
     def say(text, **decision):
         rt.push("상대", text)
@@ -563,11 +564,11 @@ def test_gate_server_dies_with_daemon():
     if os.name != "nt":
         return
     code = (
-        "import subprocess,sys,os; sys.path.insert(0, sys.argv[1]); import voice_feed\n"
+        "import subprocess,sys,os; sys.path.insert(0, sys.argv[1]); from brain import die_with_us\n"
         "p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])\n"
-        "job = voice_feed.die_with_us(p); print(p.pid, flush=True); os._exit(1)"
+        "job = die_with_us(p); print(p.pid, flush=True); os._exit(1)"
     )
-    pid = subprocess.run([sys.executable, "-c", code, str(SCRIPTS)], capture_output=True, text=True, timeout=30).stdout.strip()
+    pid = subprocess.run([sys.executable, "-c", code, str(ROOT)], capture_output=True, text=True, timeout=30).stdout.strip()
     time.sleep(0.5)
     listed = subprocess.run(["tasklist", "/FI", f"PID eq {pid}"], capture_output=True, text=True, errors="replace").stdout
     assert pid and pid not in listed, "강제 종료된 데몬의 판별 서버가 남음"
@@ -639,7 +640,7 @@ def test_shared_stage_shows_answers_not_work():
     import sidekick
     import stage
 
-    rt = voice_feed.SessionRuntime(gate_mode="local")
+    rt = runtime.SessionRuntime(gate_mode="local")
     rt.card_start({"id": "a1", "title": "서울역-부산 KTX 요금 정보 조사"})
     rt.card_start({"id": "a2", "title": "해운대 4인 숙소 검색"})
     rt.card_start({"id": "a3", "title": "취소할 일"})
@@ -687,8 +688,8 @@ def test_dead_local_gate_falls_back():
             raise self.error
 
     for error in (ConnectionRefusedError("llama-server 꺼짐"), ValueError("잘린 JSON")):
-        rt = voice_feed.SessionRuntime(gate_mode="local")
-        t = threading.Thread(target=voice_feed.run_gate_loop, args=(rt, DeadGate(error)), daemon=True)
+        rt = runtime.SessionRuntime(gate_mode="local")
+        t = threading.Thread(target=gates.run_gate_loop, args=(rt, DeadGate(error)), daemon=True)
         t.start()
         try:
             rt.push("나", "5070 Ti랑 9070 XT 비교해 줘")
@@ -699,7 +700,7 @@ def test_dead_local_gate_falls_back():
             rt.stop()
             t.join(timeout=3.0)
 
-    rt = voice_feed.SessionRuntime(gate_mode="local")
+    rt = runtime.SessionRuntime(gate_mode="local")
     rt.push("나", "노트북 가격 비교해 줘")
     rt.use_heuristic(RuntimeError("VRAM 부족"))
     assert rt.wait(after=0, timeout=1.0, debounce=0.05)["reason"] == "wake_agent"
@@ -738,20 +739,20 @@ def test_cli_bom_file_and_stop_while_waiting():
 
 def test_gate_auto_resolution():
     # 1) 로컬 12B 가능 -> 무조건 local
-    assert voice_feed.resolve_gate_mode("auto", "auto", True, "codex", {"codex": True}) == ("local", None)
+    assert gates.resolve_gate_mode("auto", "auto", True, "codex", {"codex": True}) == ("local", None)
     # 2) 로컬 없음 + settings.json 저장된 AI가 설치됨 -> 저장된 AI 우선
-    assert voice_feed.resolve_gate_mode("auto", "auto", False, "codex", {"claude-haiku": True, "codex": True}) == ("agent", "codex")
+    assert gates.resolve_gate_mode("auto", "auto", False, "codex", {"claude-haiku": True, "codex": True}) == ("agent", "codex")
     # 자료화면에서 Claude(Sonnet)를 골랐어도 듣는 일은 Haiku가 한다
-    assert voice_feed.resolve_gate_mode("auto", "auto", False, "claude-sonnet", {"antigravity": True, "claude-haiku": True, "claude-sonnet": True}) == ("agent", "claude-haiku")
+    assert gates.resolve_gate_mode("auto", "auto", False, "claude-sonnet", {"antigravity": True, "claude-haiku": True, "claude-sonnet": True}) == ("agent", "claude-haiku")
     # 3) 로컬 없음 + 저장값 없음 -> antigravity -> claude-haiku -> codex 우선순위
-    assert voice_feed.resolve_gate_mode("auto", "auto", False, None, {"antigravity": True, "claude-haiku": True}) == ("agent", "antigravity")
-    assert voice_feed.resolve_gate_mode("auto", "auto", False, None, {"claude-haiku": True, "codex": True}) == ("agent", "claude-haiku")
-    assert voice_feed.resolve_gate_mode("auto", "auto", False, None, {"codex": True}) == ("agent", "codex")
+    assert gates.resolve_gate_mode("auto", "auto", False, None, {"antigravity": True, "claude-haiku": True}) == ("agent", "antigravity")
+    assert gates.resolve_gate_mode("auto", "auto", False, None, {"claude-haiku": True, "codex": True}) == ("agent", "claude-haiku")
+    assert gates.resolve_gate_mode("auto", "auto", False, None, {"codex": True}) == ("agent", "codex")
     # 4) 로컬 없음 + CLI 없음 -> heuristic
-    assert voice_feed.resolve_gate_mode("auto", "auto", False, None, {}) == ("heuristic", None)
+    assert gates.resolve_gate_mode("auto", "auto", False, None, {}) == ("heuristic", None)
     # 5) 명시적 --gate agent 인데 설치된 CLI 없음 -> RuntimeError
     try:
-        voice_feed.resolve_gate_mode("agent", "auto", False, None, {})
+        gates.resolve_gate_mode("agent", "auto", False, None, {})
         raise AssertionError("expected RuntimeError when no agent CLI exists")
     except RuntimeError:
         pass
@@ -787,11 +788,11 @@ def test_agent_gate_saver_throttle_and_fallback():
             pass
 
     fake = FakeBrain()
-    gate = voice_feed.AgentGate("claude-haiku", repo=ROOT, words={"롤": "리그 오브 레전드"}, brain=fake)
+    gate = gates.AgentGate("claude-haiku", repo=ROOT, words={"롤": "리그 오브 레전드"}, brain=fake)
     gate.coalesce_sec = 0.05
-    rt = voice_feed.SessionRuntime(gate_mode="agent")
+    rt = runtime.SessionRuntime(gate_mode="agent")
     init_ev = threading.Event()
-    t = threading.Thread(target=voice_feed.run_gate_loop, args=(rt, gate, init_ev), daemon=True)
+    t = threading.Thread(target=gates.run_gate_loop, args=(rt, gate, init_ev), daemon=True)
     t.start()
     assert init_ev.wait(timeout=5.0)
     try:
@@ -858,7 +859,7 @@ def test_install_skill_junction():
 
 def test_card_payload_variants_are_never_blank():
     """워커가 키 이름을 다르게 써도 보드에 내용이 보이고, 빈 결과는 완료로 끝내지 못하게 알린다."""
-    t = voice_feed.tidy_payload
+    t = runtime.tidy_payload
     r = t("table", {"title": "B 추천", "columns": ["모델", "가격"], "data": [{"model": "A", "price": 129}, {"model": "B", "price": None}]})
     assert r["headline"] == "B 추천" and r["headers"] == ["모델", "가격"] and r["rows"] == [["A", "129"], ["B", ""]], r
     good = {"headline": "h", "headers": ["a"], "rows": [["1"]]}
@@ -868,7 +869,7 @@ def test_card_payload_variants_are_never_blank():
     assert t("calc", {"rows": [["숙박", "10만원"]], "total": 100000}) == {"rows": [["숙박", "10만원"]], "total": "100000", "items": [{"label": "숙박", "value": "10만원", "note": ""}]}
     assert t("links", ["https://a.kr", {"name": "B", "link": "https://b.kr"}])["items"] == [{"title": "", "url": "https://a.kr"}, {"title": "B", "url": "https://b.kr"}]
     assert t("summary", {"summary": "결론", "items": ["하나", {"a": "둘", "b": "셋"}]})["bullets"] == ["하나", "둘 · 셋"]
-    rt = voice_feed.SessionRuntime()
+    rt = runtime.SessionRuntime()
     rt.card_start({"id": "a1", "title": "비교"})
     assert "warning" in rt.card_update({"id": "a1", "status": "done"})[1]
     assert "warning" not in rt.card_update({"id": "a1", "status": "done", "payload": {"summary": "결론"}})[1]
